@@ -1,8 +1,10 @@
 """The periarticular region of an HR-pQCT proximal tibia: the 1D global
-regularised method refined from our own start, against the provided cortical
-and trabecular masks. (The local method diverges here, and the volumetric
-method is left out until its refinement on HR-pQCT is tuned: each of its
-moves rebuilds a band of about 345 million voxels on this slab.)
+regularised method, with the step and with the spectral profile model
+(texture per scan and per node), refined from our own start, against the
+provided cortical and trabecular masks. (The local method diverges here, and
+the volumetric method is left out until its refinement on HR-pQCT is tuned:
+each of its moves rebuilds a band of about 345 million voxels on this
+slab.)
 
 The scan (XtremeCT II, 60.7 µm voxels; TRIKNEE, participant 22, right tibia,
 scan 1) is not part of the repository; it is used with the participant's
@@ -20,7 +22,8 @@ Pipeline:
    tibia the label overlapping the provided bone mask most,
    ``cbm.bone_hulls`` with a 4 mm closing;
 3. ``cbm.refine_bones`` on the tibia (the other bones excluded) with the 1D
-   global regularised method (HR-pQCT settings below), at most 15 moves (beyond about 5 the moves are below half a voxel and the masks
+   global regularised method, with the step and the spectral profile model
+   (HR-pQCT settings below), at most 15 moves (beyond about 5 the moves are below half a voxel and the masks
    barely change);
 4. comparison in the region: each column of the regions from their bottom
    through the bone's top (the articular surface) and 1 mm above it.
@@ -54,10 +57,14 @@ VOXEL = 0.0607  # mm
 BONE_THRESHOLD = 320.0  # mg HA/cm³, for our start's bone labels
 CLOSING_MM = 4.0
 SIGMA_VOXELS = 25  # σ_reg in voxels
-METHODS = ("regularized",)
+METHODS = ("regularized", "spectral", "spectral-node")
 SETTINGS = dict(rho_c="estimate", normal_constraint="none", progress_every=0, grid_step=4, inside=5.0,
                 reg_sigma=SIGMA_VOXELS * VOXEL, reg_cutoff=3.0, reliability=False)
-METHOD_SETTINGS = {"regularized": {}}
+METHOD_SETTINGS = {
+    "regularized": {},
+    "spectral": dict(profile_model="spectral"),
+    "spectral-node": dict(profile_model="spectral", spectral_texture="node"),
+}
 REFINE = dict(refine_iterations=15)
 REGION_ABOVE_MM = 1.0  # the comparison region reaches this far above the bone's top
 INPUTS = dict(voxel=VOXEL, threshold=BONE_THRESHOLD, closing=CLOSING_MM, settings=SETTINGS,
@@ -129,7 +136,7 @@ def start(img, ref_bone, sp):
 def method_options(method, starts, tib, sp):
     """The HR-pQCT options, with the neighbour count reaching 3 σ_reg at the
     node spacing of the starting surface."""
-    base = cbm.Options.preset("knee", voxel=VOXEL, spacing=sp, method=method, **SETTINGS,
+    base = cbm.Options.preset("knee", voxel=VOXEL, spacing=sp, method="regularized", **SETTINGS,
                               **METHOD_SETTINGS[method])
     v, f, _ = cbm.mask_surface(starts == tib, sp, options=base)
     tri = v[f]
@@ -185,6 +192,8 @@ def run_method(method, img, starts, tib, sp, ref_lab, region):
                dice_cortex=dice((lab == 1) & region, (ref_lab == 1) & region),
                dice_trabecular=dice((lab == 2) & region, (ref_lab == 2) & region),
                ct_th_mm=mean_thickness(lab == 1, region, sp))
+    if "spectral" in rr.result.info:
+        row["spectral"] = rr.result.info["spectral"]
     print(method, row, flush=True)
     return dict(row=row, labels=lab, surface=(rr.result.surface_vertices, rr.result.surface_faces))
 
@@ -309,7 +318,8 @@ def fig_context(d, secs, plt):
     save(fig, "hrpqct_periarticular_context.png")
 
 
-METHOD_LABELS = {"regularized": "1D regularised"}
+METHOD_LABELS = {"regularized": "1D regularised, step", "spectral": "1D regularised, spectral",
+                 "spectral-node": "1D regularised, spectral per node"}
 
 
 def draw(d):

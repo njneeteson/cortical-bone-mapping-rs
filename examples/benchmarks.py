@@ -29,10 +29,12 @@ import compare_bonelab
 import compare_scipy
 from _common import RESULTS, ROOT, load_run, provenance, save, save_run, style, write_json
 
-SCALING = ("local", "multigrid", "regularized k=64", "regularized k=500", "reg+curvature", "volumetric")
+SCALING = ("local", "multigrid", "regularized k=64", "regularized k=500", "reg+curvature", "volumetric",
+           "spectral k=500", "spectral per node")
 NAMES = {"local": "local", "multigrid": "multigrid", "regularized k=64": "regularised, 64 neighbours",
          "regularized k=500": "regularised, 500 neighbours", "reg+curvature": "regularised + curvature, 64",
-         "volumetric": "volumetric"}
+         "volumetric": "volumetric", "spectral k=500": "spectral (regularised, 500)",
+         "spectral per node": "spectral, texture per node (500)"}
 INPUTS = dict(scaling_slices=(8, 32, 128), reference_slices=(8, 32))
 
 

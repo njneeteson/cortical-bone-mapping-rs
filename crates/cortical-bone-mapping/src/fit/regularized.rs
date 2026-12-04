@@ -102,6 +102,7 @@ pub(crate) fn fit(
         frozen: start.held,
         smoothing: op.as_ref().map(|op| Smoothing { op, coef }),
         curvature: curv.as_ref(),
+        spectral: data.spectral,
         lower: o.model.lower,
         upper: o.model.upper,
     };

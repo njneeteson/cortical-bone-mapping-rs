@@ -23,8 +23,9 @@ one frame per move ([examples](examples.md#clinical-knee-ct)).*
 | regularised | spatially regularised fit | Neeteson & Boyd 2025 |
 | volumetric | every voxel of a band around the surface, one PSF per scan | extension |
 
-Plus a curvature penalty on the fitted surfaces and segmentation refinement
-(extensions).
+Plus a curvature penalty on the fitted surfaces, a spectral profile model
+that fits trabecular texture and correlated noise (for the regularised and
+multigrid methods), and segmentation refinement (extensions).
 
 ```python
 import cortical_bone_mapping_rs as cbm

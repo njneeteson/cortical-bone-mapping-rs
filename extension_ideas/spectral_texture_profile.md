@@ -1,6 +1,21 @@
 # A spectral texture model of the profile
 
-*Idea for future work (not implemented). Recorded 2026-12-03. Figures from
+*Implemented (2026-12-04) as the spectral profile model of the global 1D
+methods, `profile_model="spectral"` (`crates/cortical-bone-mapping/src/fit/spectral/`;
+docs: Method, "Spectral profile model"). As built:
+- the oscillation is an AR(2) with the blur folded in (no PSF lags in the
+  state) and AR(1) noise, so the Kalman state has three dimensions;
+- the texture is estimated per scan or per node from the residuals of a
+  step-model fit, and held during each solve; the spectral fit starts from
+  that fit;
+- the cortex carries the texture at a relative amplitude $\kappa$ (its
+  pores): with a texture-free cortex the fit thinned porous cortices into the
+  textured zone;
+- the data term is scaled by the noise's long-run variance so the penalties
+  keep their weights.
+
+Still open: per-node texture as fitted fields (optimised jointly), and the 3D
+(volumetric) version below. Recorded 2026-12-03. Figures from
 `spectral_texture_profile.py` on an XtremeCT II proximal tibia (TRIKNEE,
 participant 22, right tibia, scan 1; used with the participant's
 permission, not in the repository).*

@@ -45,6 +45,8 @@ def method_options(s, method):
               reg_neighbours=s["k"])
     if method == "multigrid":
         kw["multigrid_spacings"] = s["spacings"]
+    if method == "spectral":  # the regularised method with the spectral profile model
+        kw.update(method="regularized", profile_model="spectral")
     if method == "volumetric" and s["tied"]:
         kw["vol_sigma_z"] = "tied"
     return kw
@@ -102,6 +104,8 @@ def site_data(name):
                    thickness_rmse_mm=float(np.sqrt(np.mean(err_t[ok] ** 2))),
                    periosteum_rmse_mm=float(np.sqrt(np.mean(err_p[ok] ** 2))),
                    cortex_dice=dice(rr.cortical_mask[keep], tc[keep]))
+        if "spectral" in r.info:
+            row["spectral"] = r.info["spectral"]
         print(name, method, {k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()}, flush=True)
         err_t = np.where(ok, err_t, np.nan)
         out["runs"][method] = dict(
@@ -149,7 +153,7 @@ def sections(name, d, plt):
     zoom_mm = 24.0 if name == "proximal_femur" else 4.0  # about 30 and 65 voxels
     half = int(round(zoom_mm / 2 / sp[other[1]]))
     zr, zc = zoom_centre(d, sl, ax_i, k, sp, margin_mm=15.0 if name == "proximal_femur" else 0.5)
-    fig, axes = plt.subplots(2, 4, figsize=(15, 8.6), layout="constrained")
+    fig, axes = plt.subplots(2, len(METHODS), figsize=(3.75 * len(METHODS), 8.6), layout="constrained")
     for c, method in enumerate(METHODS):
         run = d["runs"][method]
         peri = section_segments(*run["peri"], ax_i, k, sp)
@@ -212,9 +216,9 @@ def maps(name, d, plt):
     specs = [("thickness", "viridis", 0.0, tmax, "fitted Ct.Th (mm)"),
              ("error", "RdBu_r", -emax, emax, "Ct.Th error,\nfitted − true (mm)")]
     if femur:
-        fig, axes = plt.subplots(2, 4, figsize=(15, 8.2), layout="constrained")
+        fig, axes = plt.subplots(2, len(METHODS), figsize=(3.75 * len(METHODS), 8.2), layout="constrained")
     else:
-        fig, axes = plt.subplots(2, 4, figsize=(15, 5.6), layout="constrained", sharex=True, sharey=True)
+        fig, axes = plt.subplots(2, len(METHODS), figsize=(3.75 * len(METHODS), 5.6), layout="constrained", sharex=True, sharey=True)
     for r, (key, cmap, lo, hi, label) in enumerate(specs):
         for c, method in enumerate(METHODS):
             run = d["runs"][method]

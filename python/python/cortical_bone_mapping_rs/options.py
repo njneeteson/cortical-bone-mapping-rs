@@ -92,6 +92,22 @@ class Options:
     density_smoothing
         Weight of the smoothing of density fields relative to that of ``m``
         and ``t``.
+    profile_model
+        The data term of the global methods (``"regularized"``,
+        ``"multigrid"``): ``"step"`` (default; the blurred three-level step
+        with white noise, least squares) or ``"spectral"`` (extension: the
+        step as the mean, and the trabecular zone's oscillation and the
+        scanner's correlated noise as its covariance; the Gaussian
+        likelihood by a Kalman filter). The spectral model keeps the
+        smoothing and curvature penalties; ``residual_boost`` does not apply
+        to it. Its estimates are in ``result.info["spectral"]``.
+    spectral_texture
+        Where the spectral model's texture (the trabecular oscillation's
+        period, regularity and contrast) is estimated from the start's
+        residuals: ``"scan"`` (default, one for the scan) or ``"node"`` (one
+        per node, pooled over its neighbours within ``reg_sigma``, or the
+        multigrid's finest spacing). Either way it is fitted to the scan,
+        never assumed.
 
     **Solver**
 
@@ -265,6 +281,8 @@ class Options:
     sigma: Literal["free", "fixed", "psf", "estimate_psf"] = "free"
     global_params: Tuple[str, ...] = ("rho_s", "rho_b")
     density_smoothing: float = 1.0
+    profile_model: Literal["step", "spectral"] = "step"
+    spectral_texture: Literal["scan", "node"] = "scan"
     sigma_value: float = 0.1
     psf: Triple = (0.1, 0.1, 0.1)
     psf_model: Literal["isotropic", "axial", "anisotropic"] = "axial"
@@ -344,6 +362,10 @@ class Options:
             d["rho_c_mode"], d["rho_c"] = self.rho_c, 1000.0
         else:
             d["rho_c_mode"], d["rho_c"] = "fixed", float(self.rho_c)
+        if self.profile_model not in ("step", "spectral"):
+            raise ValueError('profile_model must be "step" or "spectral"')
+        if self.spectral_texture not in ("scan", "node"):
+            raise ValueError('spectral_texture must be "scan" or "node"')
         if self.threads is not None and (not isinstance(self.threads, int) or self.threads < 1):
             raise ValueError("threads must be a positive integer or None")
         if isinstance(self.vol_sigma_z, str):

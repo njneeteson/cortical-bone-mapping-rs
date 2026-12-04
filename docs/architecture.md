@@ -57,6 +57,7 @@ flowchart LR
     mg["fit::multigrid"]
     reg["fit::regularized"]
     vol["fit::volumetric<br/>band, reach, problem,<br/>reliability"]
+    spec["fit::spectral<br/>Kalman likelihood,<br/>noise and texture"]
     ops["operators<br/>neighbours, smoothing ω,<br/>curvature, multigrid A"]
     base["model, volume, kdtree,<br/>util, logging"]
     pipeline --> surface
@@ -70,6 +71,8 @@ flowchart LR
     fit --> reg
     fit --> vol
     dens --> loc
+    fit --> spec
+    glob --> spec
     mg --> glob
     reg --> glob
     reg --> loc
@@ -94,6 +97,7 @@ flowchart LR
 | `fit::local` | one bounded Levenberg–Marquardt fit per profile |
 | `fit::global` | the Gauss–Newton / conjugate-gradient solver shared by the global methods, behind the `LeastSquares` trait |
 | `fit::multigrid`, `fit::regularized` | the 1D global methods: problems for `fit::global` |
+| `fit::spectral` | the spectral profile model: each profile's likelihood by a Kalman filter (the global methods' data term when `profile_model="spectral"`), and the scan's noise and texture from the start's residuals |
 | `fit::volumetric` | the volumetric model: its voxel band, its problem for `fit::global`, its reliability outputs |
 | `operators` | sparse operators on the nodes: neighbourhoods, the smoothing $\omega$, curvature penalties, multigrid interpolation |
 | `refine` | segmentation refinement: the move–refit loop, freezing, scanner parameters, trust and stall diagnosis |

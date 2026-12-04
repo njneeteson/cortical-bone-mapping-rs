@@ -37,6 +37,18 @@ pub(crate) fn result_dict<'py>(py: Python<'py>, r: &cbm::CbmResult) -> PyResult<
     info.set_item("smoothing_cost", r.info.smoothing_cost)?;
     info.set_item("curvature_cost", r.info.curvature_cost)?;
     info.set_item("budget_exhausted", r.info.budget_exhausted)?;
+    if let Some(s) = &r.info.spectral {
+        let sd = PyDict::new(py);
+        sd.set_item("per_node", s.per_node)?;
+        sd.set_item("noise_sd", s.noise_sd)?;
+        sd.set_item("noise_correlation", s.noise_correlation)?;
+        sd.set_item("texture_fraction", s.texture_fraction)?;
+        sd.set_item("texture_period", s.texture_period)?;
+        sd.set_item("texture_regularity", s.texture_regularity)?;
+        sd.set_item("texture_sd", s.texture_sd)?;
+        sd.set_item("texture_cortex", s.texture_cortex)?;
+        info.set_item("spectral", sd)?;
+    }
     let t = PyDict::new(py);
     for (k, v) in &r.info.timings {
         t.set_item(k, v)?;

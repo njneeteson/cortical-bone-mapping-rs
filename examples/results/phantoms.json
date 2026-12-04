@@ -1,10 +1,10 @@
 {
   "provenance": {
-    "source_hash": "6c26801ec6ecc9a1",
-    "commit": "e70a317",
+    "source_hash": "367800cf4189d07b",
+    "commit": "7ebdf23",
     "uncommitted_changes": true,
     "version": "0.1.0",
-    "date": "2026-11-25",
+    "date": "2026-12-04",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
     "inputs": {
       "sites": {
@@ -67,138 +67,201 @@
     "local": {
       "moves": 5,
       "converged": true,
-      "time_s": 18.773734999995213,
+      "time_s": 5.813660199986771,
       "nodes": 41320,
-      "rho_c": 970.9797668457031,
-      "thickness_bias_mm": 0.04668344752163202,
-      "thickness_rmse_mm": 0.15377674339970857,
-      "periosteum_rmse_mm": 0.009497213958186725,
+      "rho_c": 970.9802856445312,
+      "thickness_bias_mm": 0.04668296674247999,
+      "thickness_rmse_mm": 0.1537764459989212,
+      "periosteum_rmse_mm": 0.009497210624557906,
       "cortex_dice": 0.9479238032713819
     },
     "multigrid": {
-      "moves": 4,
+      "moves": 5,
       "converged": true,
-      "time_s": 19.895247799984645,
-      "nodes": 42229,
-      "rho_c": 970.9797668457031,
-      "thickness_bias_mm": 0.01026173414161673,
-      "thickness_rmse_mm": 0.03942788595530503,
-      "periosteum_rmse_mm": 0.0065664297911023515,
-      "cortex_dice": 0.98115607220536
+      "time_s": 9.874238299904391,
+      "nodes": 42221,
+      "rho_c": 970.9802856445312,
+      "thickness_bias_mm": 0.011166841054749382,
+      "thickness_rmse_mm": 0.043065747997625345,
+      "periosteum_rmse_mm": 0.006880398746447881,
+      "cortex_dice": 0.9798291438756069
     },
     "regularized": {
       "moves": 5,
       "converged": true,
-      "time_s": 26.896045799949206,
-      "nodes": 41433,
-      "rho_c": 970.9797668457031,
-      "thickness_bias_mm": 0.012288677563885433,
-      "thickness_rmse_mm": 0.06630968299705874,
-      "periosteum_rmse_mm": 0.009990439887563627,
-      "cortex_dice": 0.9665046366224517
+      "time_s": 18.277041600085795,
+      "nodes": 41425,
+      "rho_c": 970.9802856445312,
+      "thickness_bias_mm": 0.013530458140946118,
+      "thickness_rmse_mm": 0.06898284896974663,
+      "periosteum_rmse_mm": 0.009899737638949148,
+      "cortex_dice": 0.9656732848077527
+    },
+    "spectral": {
+      "moves": 5,
+      "converged": true,
+      "time_s": 29.371102599892765,
+      "nodes": 41554,
+      "rho_c": 970.9802856445312,
+      "thickness_bias_mm": -0.010952454630629964,
+      "thickness_rmse_mm": 0.0179674573041368,
+      "periosteum_rmse_mm": 0.004455528424862017,
+      "cortex_dice": 0.9895948796796225,
+      "spectral": {
+        "per_node": false,
+        "noise_sd": 19.82666448456632,
+        "noise_correlation": 0.26921995794541465,
+        "texture_fraction": 1.0,
+        "texture_period": 0.9539417506291968,
+        "texture_regularity": 0.8337006053829775,
+        "texture_sd": 170.01514807354624,
+        "texture_cortex": 0.3330522662731207
+      }
     },
     "volumetric": {
       "moves": 4,
       "converged": true,
-      "time_s": 85.59801130002597,
-      "nodes": 42204,
-      "rho_c": 970.9797668457031,
-      "thickness_bias_mm": 0.0018374838961921012,
-      "thickness_rmse_mm": 0.026205984847843974,
-      "periosteum_rmse_mm": 0.005481890037637027,
-      "cortex_dice": 0.9855056366968401
+      "time_s": 61.76386970002204,
+      "nodes": 42193,
+      "rho_c": 970.9802856445312,
+      "thickness_bias_mm": 0.0021944118034248833,
+      "thickness_rmse_mm": 0.027224591501326157,
+      "periosteum_rmse_mm": 0.005502228114928581,
+      "cortex_dice": 0.9852302292190698
     }
   },
   "distal_tibia": {
     "local": {
       "moves": 6,
       "converged": true,
-      "time_s": 66.56583360000513,
+      "time_s": 12.803887600079179,
       "nodes": 71436,
       "rho_c": 947.0514526367188,
-      "thickness_bias_mm": 0.04843613359028935,
-      "thickness_rmse_mm": 0.18971177499301925,
-      "periosteum_rmse_mm": 0.01377776706729759,
-      "cortex_dice": 0.9571539973729389
+      "thickness_bias_mm": 0.04843445745898895,
+      "thickness_rmse_mm": 0.18978084048068397,
+      "periosteum_rmse_mm": 0.01377776844420226,
+      "cortex_dice": 0.9571477537291571
     },
     "multigrid": {
       "moves": 5,
       "converged": true,
-      "time_s": 65.56410159997176,
-      "nodes": 72670,
+      "time_s": 19.47809370001778,
+      "nodes": 72677,
       "rho_c": 947.0514526367188,
-      "thickness_bias_mm": -0.004980648302376385,
-      "thickness_rmse_mm": 0.043328573411562786,
-      "periosteum_rmse_mm": 0.007739443007119435,
-      "cortex_dice": 0.9846645711372168
+      "thickness_bias_mm": -0.0038912484562740853,
+      "thickness_rmse_mm": 0.046968531515407204,
+      "periosteum_rmse_mm": 0.008008595090295854,
+      "cortex_dice": 0.984131341341529
     },
     "regularized": {
+      "moves": 7,
+      "converged": true,
+      "time_s": 65.57212759996764,
+      "nodes": 71389,
+      "rho_c": 947.0514526367188,
+      "thickness_bias_mm": 0.015621766403178304,
+      "thickness_rmse_mm": 0.10192692078859172,
+      "periosteum_rmse_mm": 0.01348596804752592,
+      "cortex_dice": 0.9690427881153089
+    },
+    "spectral": {
       "moves": 6,
       "converged": true,
-      "time_s": 83.95696440001484,
-      "nodes": 71371,
+      "time_s": 61.65753469988704,
+      "nodes": 71426,
       "rho_c": 947.0514526367188,
-      "thickness_bias_mm": 0.013354479300591785,
-      "thickness_rmse_mm": 0.09743387664874144,
-      "periosteum_rmse_mm": 0.013507350553880736,
-      "cortex_dice": 0.9698660053545234
+      "thickness_bias_mm": -0.019715584559874093,
+      "thickness_rmse_mm": 0.026655137633302208,
+      "periosteum_rmse_mm": 0.006582983845082436,
+      "cortex_dice": 0.9904296910626448,
+      "spectral": {
+        "per_node": false,
+        "noise_sd": 20.072813655597926,
+        "noise_correlation": 0.274582155651531,
+        "texture_fraction": 1.0,
+        "texture_period": 0.9252194073089491,
+        "texture_regularity": 0.7995854013383925,
+        "texture_sd": 194.14682624361234,
+        "texture_cortex": 0.3808217920994795
+      }
     },
     "volumetric": {
       "moves": 6,
       "converged": true,
-      "time_s": 342.63647309999214,
-      "nodes": 72404,
-      "rho_c": 947.2226104736328,
-      "thickness_bias_mm": -0.005014049286810656,
-      "thickness_rmse_mm": 0.034466755222763434,
-      "periosteum_rmse_mm": 0.007306683935299702,
-      "cortex_dice": 0.9873347587954744
+      "time_s": 238.8428795998916,
+      "nodes": 72389,
+      "rho_c": 947.2306060791016,
+      "thickness_bias_mm": -0.004633570719485669,
+      "thickness_rmse_mm": 0.03517882171764767,
+      "periosteum_rmse_mm": 0.007402790846500469,
+      "cortex_dice": 0.9870788813550302
     }
   },
   "proximal_femur": {
     "local": {
       "moves": 2,
       "converged": true,
-      "time_s": 1.5755493000033312,
+      "time_s": 1.1487724999897182,
       "nodes": 29383,
       "rho_c": 1543.3538818359375,
-      "thickness_bias_mm": 0.16814204458932422,
-      "thickness_rmse_mm": 0.22424270731825846,
-      "periosteum_rmse_mm": 0.05815895207817188,
+      "thickness_bias_mm": 0.16814181692143132,
+      "thickness_rmse_mm": 0.22424207366750565,
+      "periosteum_rmse_mm": 0.05815886086024079,
       "cortex_dice": 0.930532526786429
     },
     "multigrid": {
       "moves": 2,
       "converged": true,
-      "time_s": 3.0360797000466846,
+      "time_s": 2.6516867999453098,
       "nodes": 29407,
       "rho_c": 1543.3538818359375,
-      "thickness_bias_mm": 0.1640248868285702,
-      "thickness_rmse_mm": 0.19575591794727448,
-      "periosteum_rmse_mm": 0.044811785724542995,
+      "thickness_bias_mm": 0.16402592463548352,
+      "thickness_rmse_mm": 0.19575718624714303,
+      "periosteum_rmse_mm": 0.044812101911219156,
       "cortex_dice": 0.931007663273476
     },
     "regularized": {
       "moves": 2,
       "converged": true,
-      "time_s": 2.952691300015431,
-      "nodes": 29398,
+      "time_s": 2.3057368001900613,
+      "nodes": 29397,
       "rho_c": 1543.3538818359375,
-      "thickness_bias_mm": 0.14934038230495367,
-      "thickness_rmse_mm": 0.16677347759399616,
-      "periosteum_rmse_mm": 0.04642483801033222,
-      "cortex_dice": 0.9347229714994089
+      "thickness_bias_mm": 0.14951141239247456,
+      "thickness_rmse_mm": 0.1673561321584145,
+      "periosteum_rmse_mm": 0.04656053258403147,
+      "cortex_dice": 0.9345543429614074
+    },
+    "spectral": {
+      "moves": 2,
+      "converged": true,
+      "time_s": 3.544620200060308,
+      "nodes": 29489,
+      "rho_c": 1543.3538818359375,
+      "thickness_bias_mm": 0.17899471134879144,
+      "thickness_rmse_mm": 0.1918423236704565,
+      "periosteum_rmse_mm": 0.057417740034873675,
+      "cortex_dice": 0.9249180924645067,
+      "spectral": {
+        "per_node": false,
+        "noise_sd": 45.71533200551895,
+        "noise_correlation": 0.0,
+        "texture_fraction": 0.0,
+        "texture_period": NaN,
+        "texture_regularity": NaN,
+        "texture_sd": NaN,
+        "texture_cortex": NaN
+      }
     },
     "volumetric": {
       "moves": 2,
       "converged": true,
-      "time_s": 8.256613700010348,
+      "time_s": 8.09767260006629,
       "nodes": 29447,
       "rho_c": 1543.3538818359375,
-      "thickness_bias_mm": 0.1254182475586394,
-      "thickness_rmse_mm": 0.13757688018459038,
-      "periosteum_rmse_mm": 0.03947307785876138,
-      "cortex_dice": 0.9411927813850313
+      "thickness_bias_mm": 0.12561115792631897,
+      "thickness_rmse_mm": 0.13778670896197628,
+      "periosteum_rmse_mm": 0.03954575396364345,
+      "cortex_dice": 0.9411057970009935
     }
   }
 }

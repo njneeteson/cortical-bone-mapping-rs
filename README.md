@@ -20,9 +20,11 @@ tissue, cortex, trabecular bone). This package implements
 * the global **multigrid** and spatially **regularised** fits of our 2025
   paper (Neeteson & Boyd), with a much faster solver;
 * a **volumetric model** that fits every voxel of a band around the surface
-  with one PSF for the scan, a **curvature penalty** on the fitted surfaces,
-  and **segmentation refinement**, which moves a rough segmentation onto
-  the fitted periosteum (extensions).
+  with one PSF for the scan, a **spectral profile model** that fits the
+  trabecular texture and the scanner's correlated noise as the profile's
+  covariance (for the global 1D fits), a **curvature penalty** on the fitted
+  surfaces, and **segmentation refinement**, which moves a rough
+  segmentation onto the fitted periosteum (extensions).
 
 ## Install
 

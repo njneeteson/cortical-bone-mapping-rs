@@ -92,6 +92,22 @@ fn parse_model(d: &Bound<'_, PyDict>) -> PyResult<cbm::ModelOptions> {
         sigma: parse_sigma(d)?,
         global: req(d, "global")?,
         density_smoothing: req(d, "density_smoothing")?,
+        profile: parse_profile(d)?,
+    })
+}
+
+/// The global methods' data term: the step model, or the spectral model
+/// with its texture per scan or per node.
+fn parse_profile(d: &Bound<'_, PyDict>) -> PyResult<cbm::ProfileModel> {
+    let texture = match req::<String>(d, "spectral_texture")?.as_str() {
+        "scan" => cbm::TextureScope::Scan,
+        "node" => cbm::TextureScope::Node,
+        other => return Err(PyValueError::new_err(format!("unknown spectral_texture {other:?}"))),
+    };
+    Ok(match req::<String>(d, "profile_model")?.as_str() {
+        "step" => cbm::ProfileModel::Step,
+        "spectral" => cbm::ProfileModel::Spectral { texture },
+        other => return Err(PyValueError::new_err(format!("unknown profile_model {other:?}"))),
     })
 }
 

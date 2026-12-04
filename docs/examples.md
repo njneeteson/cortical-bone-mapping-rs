@@ -10,6 +10,7 @@ from the same segmentation and use the same options apart from the method.
 | local | one fit per profile, no regularisation (Treece et al. 2010) |
 | multigrid | control points, coarse to fine (Neeteson & Boyd 2025) |
 | regularised | spatially regularised fit (Neeteson & Boyd 2025) |
+| spectral | the regularised fit with the spectral profile model: trabecular texture and correlated noise as the profile's covariance |
 | volumetric | volumetric model, the voxels of a band around the surface |
 
 ## Phantoms
@@ -45,10 +46,11 @@ blue: too thin).*
 
 | method | moves | converged | time (s) | Ct.Th bias (µm) | Ct.Th RMSE (µm) | periosteum RMSE (µm) | cortex Dice |
 |---|---:|---|---:|---:|---:|---:|---:|
-| local | 5 | yes | 19 | +47 | 154 | 9 | 0.948 |
-| multigrid | 4 | yes | 20 | +10 | 39 | 7 | 0.981 |
-| regularised | 5 | yes | 27 | +12 | 66 | 10 | 0.967 |
-| volumetric | 4 | yes | 86 | +2 | 26 | 5 | 0.986 |
+| local | 5 | yes | 6 | +47 | 154 | 9 | 0.948 |
+| multigrid | 5 | yes | 10 | +11 | 43 | 7 | 0.980 |
+| regularised | 5 | yes | 18 | +14 | 69 | 10 | 0.966 |
+| spectral | 5 | yes | 29 | −11 | 18 | 4 | 0.990 |
+| volumetric | 4 | yes | 62 | +2 | 27 | 6 | 0.985 |
 
 ### Distal tibia
 
@@ -64,10 +66,11 @@ Bottom: error, fitted minus true.*
 
 | method | moves | converged | time (s) | Ct.Th bias (µm) | Ct.Th RMSE (µm) | periosteum RMSE (µm) | cortex Dice |
 |---|---:|---|---:|---:|---:|---:|---:|
-| local | 6 | yes | 67 | +48 | 190 | 14 | 0.957 |
-| multigrid | 5 | yes | 66 | −5 | 43 | 8 | 0.985 |
-| regularised | 6 | yes | 84 | +13 | 97 | 14 | 0.970 |
-| volumetric | 6 | yes | 343 | −5 | 34 | 7 | 0.987 |
+| local | 6 | yes | 13 | +48 | 190 | 14 | 0.957 |
+| multigrid | 5 | yes | 19 | −4 | 47 | 8 | 0.984 |
+| regularised | 7 | yes | 66 | +16 | 102 | 13 | 0.969 |
+| spectral | 6 | yes | 62 | −20 | 27 | 7 | 0.990 |
+| volumetric | 6 | yes | 239 | −5 | 35 | 7 | 0.987 |
 
 ### Proximal femur
 
@@ -87,23 +90,41 @@ crease, where the cortex is not locally flat as the model assumes.*
 
 | method | moves | converged | time (s) | Ct.Th bias (µm) | Ct.Th RMSE (µm) | periosteum RMSE (µm) | cortex Dice |
 |---|---:|---|---:|---:|---:|---:|---:|
-| local | 2 | yes | 2 | +168 | 224 | 58 | 0.931 |
+| local | 2 | yes | 1 | +168 | 224 | 58 | 0.931 |
 | multigrid | 2 | yes | 3 | +164 | 196 | 45 | 0.931 |
-| regularised | 2 | yes | 3 | +149 | 167 | 46 | 0.935 |
-| volumetric | 2 | yes | 8 | +125 | 138 | 39 | 0.941 |
+| regularised | 2 | yes | 2 | +150 | 167 | 47 | 0.935 |
+| spectral | 2 | yes | 4 | +179 | 192 | 57 | 0.925 |
+| volumetric | 2 | yes | 8 | +126 | 138 | 40 | 0.941 |
 
 ### Takeaways
 
-- Every method converges on every phantom from the automatic start.
-- The volumetric model has the lowest thickness error at every site: 26–34 µm
-  at HR-pQCT resolution, about 6 times less than the local fit.
-- At HR-pQCT resolution multigrid is second (39–43 µm). The regularised fit
-  (66–97 µm) smooths over only its 500 nearest nodes, about 0.8 mm at this
-  node spacing.
-- At clinical resolution every method overestimates the femur's cortex by
-  0.13–0.17 mm, where the cortex is mostly thinner than the blur.
+- At HR-pQCT resolution the spectral profile model has the lowest thickness
+  error of every method: 18 µm on the radius and 27 µm on the
+  tibia, against 27 and 35 µm for the volumetric model and
+  69 and 102 µm for the same regularised fit with the step
+  model. The step model takes the trabeculae and pores next to the
+  endosteum as cortex, or follows them with a bumpy endosteum; the spectral
+  model explains them as texture.
+  - It estimated, from each phantom's own profiles, a texture period of
+    0.95 and 0.93 mm along the profiles (the
+    phantoms' trabecular wavelength is 1 mm);
+  - and a cortical texture 0.33 and 0.38 times the
+    trabeculae's (the phantoms' cortices are porous).
+- Its refinements converge (distal radius in 5 moves, 29 s; distal tibia in 6 moves, 62 s), in 1.6 and
+  0.9 times the regularised step fit's time.
+- The volumetric model is the most accurate of the step-model methods:
+  27–35 µm at HR-pQCT resolution, about 6 times less than the local
+  fit. Multigrid is next (43–47 µm); the regularised fit
+  (69–102 µm) smooths over only its 500 nearest nodes, about
+  0.8 mm at this node spacing.
+- At clinical resolution trabeculae are not resolved: the spectral model
+  finds no texture above the noise on the femur, where it is unweighted
+  least squares, against the regularised step model with its near-surface
+  weights: 192 against 167 µm. Every method
+  overestimates the femur's cortex by 0.13–0.18 mm, where the cortex is
+  mostly thinner than the blur.
 - The periosteum is placed within 5–14 µm (a quarter of a voxel) at
-  HR-pQCT resolution and 39–58 µm at clinical resolution.
+  HR-pQCT resolution and 40–58 µm at clinical resolution.
 
 ## Clinical knee CT
 

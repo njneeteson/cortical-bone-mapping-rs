@@ -51,6 +51,7 @@ fn all_global_fit_recovers_mean_model() {
         frozen: None,
         smoothing: None,
         curvature: None,
+        spectral: None,
         lower: lo,
         upper: hi,
     };
@@ -81,6 +82,7 @@ fn field_fit_recovers_per_node_parameters() {
         frozen: None,
         smoothing: None,
         curvature: None,
+        spectral: None,
         lower: lo,
         upper: hi,
     };
@@ -168,6 +170,7 @@ fn gradient_matches_finite_differences_with_all_terms() {
                         coef: [3.0, 2.0, 1.0, 0.0, 0.0],
                     }),
                     curvature: Some(&cv),
+                    spectral: None,
                     lower: lo,
                     upper: hi,
                 };
@@ -228,6 +231,7 @@ fn smoothing_reduces_noise_in_thickness() {
                 coef: [coef, coef, coef * 16.0, 0.0, 0.0],
             }),
             curvature: None,
+            spectral: None,
             lower: lo,
             upper: hi,
         };

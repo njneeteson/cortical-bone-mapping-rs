@@ -10,6 +10,10 @@ tied together. Set the method with `method=`.
 | `"regularized"` | $m$, $t$, $\sigma$ per node with a spatial smoothness penalty (Neeteson & Boyd 2025) | the default; the presets use it |
 | `"volumetric"` | every voxel of a band around the surface, with one PSF for the scan (extension) | the most accurate thickness, at a few times the cost |
 
+`"regularized"` and `"multigrid"` can also fit the spectral profile model
+(`profile_model="spectral"`, below), which models trabecular texture and
+correlated noise.
+
 From the [examples](../examples.md):
 
 - On phantoms of the distal radius and tibia at HR-pQCT resolution, the
@@ -63,6 +67,32 @@ res = cbm.cortical_bone_mapping(image, mask, spacing, method="regularized",
 With `reg_lambda=0` the curvature penalty is the only regulariser.
 [Method: curvature penalty](../method.md#curvature-penalty) gives the
 definitions.
+
+### Spectral profile model
+
+The regularised and multigrid methods can fit the spectral profile model
+instead of least squares (extension). It keeps the step model as the mean,
+and models the trabecular zone's oscillation between bone and marrow and the
+scanner's correlated noise as the profile's covariance, so dense trabeculae
+are explained as texture rather than as cortex:
+
+```python
+res = cbm.cortical_bone_mapping(image, mask, spacing, method="regularized",
+                                profile_model="spectral")
+res.info["spectral"]   # noise SD and correlation; texture period, regularity, SD
+```
+
+- The noise and the texture are fitted to each scan from the start's
+  residuals, never assumed. `spectral_texture="scan"` (default) fits one
+  texture for the scan, `"node"` one per node, pooled over `reg_sigma`.
+- The smoothing and curvature penalties work as with the step model, with
+  the same weights.
+- `residual_boost` does not apply: the covariance weights the samples.
+- It costs about twice the regularised method's time and no extra memory
+  ([benchmarks](../benchmarks.md)).
+
+[Method: spectral profile model](../method.md#spectral-profile-model) gives
+the model and its estimation.
 
 ## The volumetric model
 

@@ -19,7 +19,27 @@ METHODS = {
                                 curvature_scale="cotangent", curvature_weight=0.1),
     # a shaft: every normal is in-plane, so the axial blur is not identified
     "volumetric": dict(method="volumetric", vol_sigma_z="tied"),
+    # the spectral profile model (extension) in the global methods
+    "spectral": dict(method="regularized", reg_neighbours=64, reg_sigma=1.0, profile_model="spectral"),
+    "spectral-node": dict(method="regularized", reg_neighbours=64, reg_sigma=1.0, profile_model="spectral",
+                          spectral_texture="node"),
+    "spectral-curvature": dict(method="regularized", reg_neighbours=64, reg_sigma=1.0, profile_model="spectral",
+                               curvature="change"),
+    "spectral-multigrid": dict(method="multigrid", multigrid_spacings=(4.0, 2.0, 1.0), profile_model="spectral"),
 }
+
+
+def test_spectral_estimates_are_reported(cylinder):
+    ph, image, mask = cylinder
+    r = cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, **METHODS["spectral"])
+    s = r.info["spectral"]
+    assert s["per_node"] is False
+    assert s["noise_sd"] > 0 and 0 <= s["noise_correlation"] < 1
+    assert 0 <= s["texture_fraction"] <= 1
+    step = cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, **METHODS["regularized"])
+    assert "spectral" not in step.info
+    with pytest.raises(ValueError):
+        cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, method="local", profile_model="spectral")
 
 
 @pytest.mark.parametrize("name", METHODS)

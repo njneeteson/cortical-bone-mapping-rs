@@ -9,6 +9,73 @@ right proximal tibia of participant 22, scans TR_1–3, used with the
 participant's permission). Newest first. Each entry says what was found,
 what was decided, and why.
 
+## The spectral profile model (2026-12-04, branch `nathan/spectral-method`)
+
+- **Decided** (with the user):
+  - a profile-model option of the global 1D methods
+    (`profile_model="spectral"`; regularised and multigrid), with the
+    smoothing and curvature penalties unchanged;
+  - texture per scan by default, per node by option;
+  - the near-surface residual weights dropped in spectral mode.
+- **Built:** the Kalman-filter likelihood (state: AR(2) texture, AR(1)
+  noise), its exact gradient and a generalised Gauss–Newton block;
+  estimation from the start's residuals.
+  - Tests: the filter equals the dense Gaussian likelihood (to $10^{-8}$,
+    with gaps), reduces exactly to least squares without texture and with
+    white noise, has the finite-difference gradient, and the estimation
+    recovers synthetic noise and texture.
+- **Found, scaling.** With the data term scaled by $\sigma_n^2$ the curvature
+  penalty over-smoothed on a phantom (thickness RMSE 30 µm against under
+  20 µm): with correlated noise (from the sampling's interpolation), a
+  generalised least-squares term carries less information on slow
+  variations, by $(1-\varphi)/(1+\varphi)$ for a constant offset.
+  **Decided:** scale by the long-run variance
+  $\sigma_n^2(1+\varphi)/(1-\varphi)$; with white noise this is unchanged
+  (exactly least squares), and the penalties keep their weights.
+- **Found, estimation.** Removing each segment's mean (needed: the start's
+  densities are approximate) biased the noise variance 12% low on synthetic
+  profiles. **Decided:** correct by the variance of the mean, $S/L$ (long-run
+  variance over the segment's length), iterated from the estimate.
+- **Found, phantoms with trabeculae.** On the distal radius and tibia site
+  phantoms the first version thinned the cortex badly (tibia: thickness bias
+  −1.06 mm, cortex Dice 0.31, against 0.97 for the step model). Two causes:
+  - **The residuals the texture was estimated from.** It came from the
+    method's start, one global thickness for all nodes. Where the cortex is
+    thicker, whole cortices fell into the "trabecular" segment, and the
+    texture estimated was that misfit (SD 420 against a noise of 20, a 16 mm
+    period).
+    **Decided:** fit the step model first, and estimate from its residuals.
+    The spectral fit then starts from the step solution.
+  - **A cortex without texture.** Even with a sound texture (period
+    0.85 mm, SD 180) the fit thinned a porous cortex: its pores cost much as
+    cortex but nothing once inside the textured zone. Real cortices are
+    porous too.
+    **Decided:** the cortex gets the texture at a relative amplitude
+    $\kappa \in [0, 1]$, estimated from the step fit's cortical residuals
+    (inner cortex, clear of the blurred edges). The endosteal edge is where
+    the amplitude rises from $\kappa$ to 1.
+  - **Result:** distal tibia phantom (one fit on the true mask), thickness
+    RMSE 27 µm against the step model's 119 µm, texture per scan or per node
+    alike.
+- **Found, refinement.** The spectral refinement of the distal tibia
+  phantom never declared convergence (50 moves, 22 min), although the
+  surface had stopped moving (RMS move 0.0014 mm from the 6th move on,
+  tolerance 0.006) and the estimates were stable from fit to fit.
+  - The cause was the step-model pre-fit, warm-started from the previous
+    spectral solution: it crawled towards its own optimum, ran out of its 100
+    iterations, and its exhausted budget flagged every full fit as
+    unconverged.
+  - **Decided:** with a warm start (refinement), the noise and texture are
+    estimated from the warm start's residuals (already a fit per node), with
+    no step pre-fit. The pre-fit, when there is one, does not count in the
+    fit's solver status (only its time).
+  - **Result:** converged in 6 moves and 66 s; thickness RMSE 27 µm.
+- **Benchmark cylinders** (134 112 nodes, white noise and no trabecular
+  texture; before the two changes above): 11.8 s and 789 MB against 5.3 s and 789 MB for the regularised
+  fit with 500 neighbours; thickness RMSE 8.4 µm against 14.3 µm (on this
+  phantom, from modelling the sampling-correlated noise). Per-node texture:
+  24.8 s, 8.9 µm.
+
 ## Where things stand (2026-11-27, before merging)
 
 - **Example for users:** `examples/hrpqct_periarticular.py`, the

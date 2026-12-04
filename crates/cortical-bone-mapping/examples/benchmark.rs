@@ -66,7 +66,7 @@ fn main() {
         } else {
             all_methods()
         };
-        for (name, method) in methods {
+        for (name, method, profile) in methods {
             let o = Options {
                 geometry: ph.geometry(),
                 sampling: SamplingOptions {
@@ -76,6 +76,10 @@ fn main() {
                     ..Default::default()
                 },
                 method,
+                model: ModelOptions {
+                    profile,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             let base = CURRENT.load(Ordering::Relaxed);
@@ -120,9 +124,13 @@ fn main() {
     }
 }
 
-/// Every method, with the settings of the benchmarks page of the documentation.
-fn all_methods() -> Vec<(&'static str, Method)> {
-    vec![
+/// Every method, with the settings of the benchmarks page of the
+/// documentation, and its profile model (the step, or the spectral model's
+/// likelihood).
+fn all_methods() -> Vec<(&'static str, Method, ProfileModel)> {
+    let step = ProfileModel::Step;
+    let spectral = |texture| ProfileModel::Spectral { texture };
+    let methods: Vec<(&'static str, Method)> = vec![
         ("local", Method::Local),
         ("multigrid", Method::multigrid()),
         (
@@ -156,16 +164,20 @@ fn all_methods() -> Vec<(&'static str, Method)> {
                 ..Default::default()
             }),
         ),
-    ]
+    ];
+    let mut out: Vec<_> = methods.into_iter().map(|(n, m)| (n, m, step)).collect();
+    out.push(("spectral k=500", Method::regularized(), spectral(TextureScope::Scan)));
+    out.push(("spectral per node", Method::regularized(), spectral(TextureScope::Node)));
+    out
 }
 
 /// The volumetric model and variants without its costliest parts.
-fn volumetric_ablations() -> Vec<(&'static str, Method)> {
+fn volumetric_ablations() -> Vec<(&'static str, Method, ProfileModel)> {
     let tied = VolumetricOptions {
         sigma_z: AxialBlur::Tied,
         ..Default::default()
     };
-    vec![
+    let ablations: Vec<(&'static str, Method)> = vec![
         ("volumetric", Method::Volumetric(tied.clone())),
         (
             "volumetric k=64",
@@ -191,5 +203,6 @@ fn volumetric_ablations() -> Vec<(&'static str, Method)> {
                 ..tied
             }),
         ),
-    ]
+    ];
+    ablations.into_iter().map(|(n, m)| (n, m, ProfileModel::Step)).collect()
 }

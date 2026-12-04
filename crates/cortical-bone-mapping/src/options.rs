@@ -133,6 +133,37 @@ pub struct ModelOptions {
     /// Weight of the smoothing of density fields relative to that of `m`
     /// and `t` (regularised method).
     pub density_smoothing: f64,
+    /// The data term of the global methods (regularised, multigrid): the
+    /// step model's least squares, or the spectral texture model's
+    /// likelihood (extension; [`crate::fit::spectral`]).
+    pub profile: ProfileModel,
+}
+
+/// The data term of the global methods.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ProfileModel {
+    /// The blurred three-level step with white noise: weighted least squares
+    /// (Treece et al. 2010; Neeteson & Boyd 2025).
+    #[default]
+    Step,
+    /// The step as the mean, the trabecular zone's oscillation (AR(2)) and
+    /// the scanner's correlated noise (AR(1)) as its covariance: the
+    /// Gaussian negative log-likelihood ([`crate::fit::spectral`]).
+    Spectral {
+        /// Where the texture is estimated: one for the scan, or one per node.
+        texture: TextureScope,
+    },
+}
+
+/// Where the spectral model's texture is estimated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TextureScope {
+    /// One texture for the whole scan.
+    #[default]
+    Scan,
+    /// One per node, pooled over its neighbours within the regularisation's
+    /// reach (`reg_sigma`, or the multigrid's finest spacing).
+    Node,
 }
 
 impl Default for ModelOptions {
@@ -148,6 +179,7 @@ impl Default for ModelOptions {
             sigma: SigmaMode::Free,
             global: [false, false, false, true, true],
             density_smoothing: 1.0,
+            profile: ProfileModel::Step,
         }
     }
 }
@@ -613,6 +645,11 @@ impl Options {
         }
         if o.surface.grid_step > 1 && o.surface.mask_smoothing > 0.0 {
             return bad("grid_step > 1 extracts the surface from the mask's signed distance; set mask_smoothing to 0");
+        }
+        if matches!(o.model.profile, ProfileModel::Spectral { .. })
+            && !matches!(o.method, Method::Regularized { .. } | Method::Multigrid { .. })
+        {
+            return bad("the spectral profile model needs a global method (regularized or multigrid)");
         }
         for c in 0..NPARAM {
             if !(o.model.lower[c] <= o.model.upper[c]) {

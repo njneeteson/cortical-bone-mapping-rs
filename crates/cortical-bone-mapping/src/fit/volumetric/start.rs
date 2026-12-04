@@ -92,6 +92,7 @@ pub(crate) fn profile_start<T: Voxel>(
             rho_c,
             options: o,
             solver: global_settings(o),
+            spectral: None,
         };
         let global = density::fit_one_model(&data, o.model.init, None);
         let fits = local::fit_all(&profiles, &x, &weights, rho_c, &[global], &local_settings(o, true));

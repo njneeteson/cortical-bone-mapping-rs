@@ -76,6 +76,7 @@ pub(crate) fn fit(data: &Data, nodes: &Nodes, start: &Start, info: &mut FitInfo)
             frozen: None,
             smoothing: None,
             curvature: None,
+            spectral: data.spectral,
             lower: o.model.lower,
             upper: o.model.upper,
         };

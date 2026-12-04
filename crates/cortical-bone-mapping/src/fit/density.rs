@@ -80,6 +80,7 @@ pub(crate) fn cortical_density(
                     rho_c: 0.0,
                     options: o,
                     solver: global_settings(o),
+                    spectral: None,
                 };
                 (estimate_rho_c(&data, profile_maxima(profiles)), None)
             }
@@ -148,6 +149,7 @@ pub(crate) fn fit_one_model(data: &Data, init: Params, sigma_fixed: Option<&[f64
         frozen: None,
         smoothing: None,
         curvature: None,
+        spectral: None,
         lower: o.model.lower,
         upper: o.model.upper,
     };

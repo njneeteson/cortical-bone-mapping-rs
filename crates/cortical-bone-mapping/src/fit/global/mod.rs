@@ -41,6 +41,7 @@
 
 use crate::fit::local::Status;
 use crate::fit::profiles::Profiles;
+use crate::fit::spectral::SpectralModel;
 use crate::model::{Params, NPARAM};
 use crate::operators::{CurvatureOperator, CurvatureState, SmoothingOperator, SparseRows};
 
@@ -89,6 +90,10 @@ pub struct Problem<'a> {
     pub frozen: Option<&'a [bool]>,
     pub smoothing: Option<Smoothing<'a>>,
     pub curvature: Option<&'a CurvatureOperator>,
+    /// The spectral texture model's data term instead of least squares
+    /// ([`crate::fit::spectral`]); the weights then only mark the samples
+    /// with data.
+    pub spectral: Option<&'a SpectralModel>,
     pub lower: Params,
     pub upper: Params,
 }

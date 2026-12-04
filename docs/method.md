@@ -44,6 +44,9 @@ $$
 | `regularized` | $m, t, \sigma$ per node; $\rho_s, \rho_b$ global or per node | smoothing penalty $\lVert\omega v\rVert^2$ | Neeteson & Boyd 2025 |
 | `volumetric` | $m, t, \rho_s, \rho_b$ per node; one PSF for the scan | smoothing + curvature penalty | extension |
 
+`regularized` and `multigrid` can fit the spectral profile model instead of
+least squares (`profile_model="spectral"`, below).
+
 The global methods minimise
 
 $$
@@ -90,6 +93,99 @@ $$
   `"change"` curvature penalty (`vol_curvature_weight`).
 - `result.volumetric` reports the PSF, the image noise and, per node, the
   standard error of $t$ from its own voxels.
+
+## Spectral profile model
+
+An alternative data term for the global methods (`profile_model="spectral"`,
+with `regularized` or `multigrid`; extension). The step model takes the
+trabecular zone as one density with white noise. At HR-pQCT resolution
+trabeculae are resolved and the zone oscillates between bone and marrow,
+which the step can only explain by moving its edges: dense trabeculae under a
+thin subchondral plate are taken as cortex. The spectral model keeps the step
+as the mean and adds the oscillation as a random process:
+
+$$
+y(x) = \hat f(x;\, m, t, \sigma, \rho_s, \rho_b) + g(x)\,\varepsilon(x) + \nu(x),
+\qquad g(x) = \kappa\,\Phi\!\left(\frac{x - p}{w}\right) + (1 - \kappa)\,\Phi\!\left(\frac{x - e}{w}\right)
+$$
+
+- $\varepsilon$, the texture, is a second-order autoregression along the
+  profile, $\varepsilon_j = a_1\varepsilon_{j-1} + a_2\varepsilon_{j-2} + \eta_j$,
+  $\eta_j \sim \mathcal{N}(0, s^2)$: its spectrum is one resonance, with a
+  period (about Tb.Th + Tb.Sp projected on the profile), a regularity (the
+  poles' modulus) and a contrast.
+- $g$ is its amplitude: none in soft tissue, $\kappa \in [0, 1]$ in the
+  cortex (its pores, relative to the trabeculae), full beyond the endosteal
+  edge; it switches at $p = m - t/2$ and $e = m + t/2$ over the blur's width
+  $w$. A porous cortex is no cheaper as trabecular bone than as cortex, and
+  the endosteal edge is where the texture grows from $\kappa$ to 1.
+- $\nu$, the scanner noise, is a first-order autoregression
+  ($\nu_j = \varphi\,\nu_{j-1} + \xi_j$, stationary variance $\sigma_n^2$):
+  the reconstruction and the sampling correlate neighbouring samples.
+
+The profile is then Gaussian, $y \sim \mathcal{N}(\hat f,\, \Sigma)$, and its
+negative log-likelihood replaces the least squares:
+
+$$
+L_{\text{data}} = \frac{S_\infty}{NM}\sum_i\left[\tfrac12 (y_i - \hat f_i)^\top \Sigma_i^{-1}(y_i - \hat f_i) + \tfrac12\log\frac{\det\Sigma_i}{\det\Sigma_i^\circ}\right],
+\qquad S_\infty = \sigma_n^2\,\frac{1 + \varphi}{1 - \varphi}
+$$
+
+- $m$ and $t$ enter twice: through the mean, where the density steps, and
+  through the covariance, where the texture's amplitude changes. Dense
+  trabeculae cost little as texture, but much as cortex, which predicts less
+  oscillation.
+- A Kalman filter evaluates each profile in $O(n)$, with a three-dimensional
+  state $(\varepsilon_j, \varepsilon_{j-1}, \nu_j)$. Samples without data
+  (inside an excluded bone) are predicted over but not observed.
+- The gradient is exact:
+  - mean parameters: the filter applied to the Jacobian's columns, since
+    the gains do not depend on the data;
+  - $m$ and $t$ through $g$: forward-mode dual numbers through the filter.
+
+  The curvature for the Gauss–Newton solver is the generalised Gauss–Newton
+  block of the innovations, positive semi-definite.
+- $\Sigma_i^\circ$ is the noise alone's covariance, so that the cost is zero
+  at a perfect fit of the noise. The scale $S_\infty$, the noise's long-run
+  variance, has two effects:
+  - with white noise and no texture, $L_{\text{data}}$ is exactly the
+    unweighted least squares;
+  - with correlated noise, its weight on the slowest variations is still
+    that of least squares.
+
+  So $\lambda$, the curvature weight and the stopping tests keep their
+  meaning. The near-surface weights $\gamma_j$ do not apply: the covariance
+  weights the samples.
+- The noise and the texture are estimated from each scan, never assumed (people
+  differ in trabecular density, thickness and spacing, and cortical
+  porosity):
+  1. The method first fits the step model (in refinement, the previous fit
+     serves instead); every node's residuals of that fit are split into a
+     soft-tissue, a cortical and a trabecular segment. A single start's
+     residuals would hold whole cortices where its one thickness is wrong,
+     and a texture estimated from them is that misfit: large and slow
+     enough to explain a cortex.
+  2. The noise: $\sigma_n^2$ and $\varphi$ from the soft tissue's lag-0 and
+     lag-1 autocovariances.
+  3. The texture: Yule–Walker on the trabecular autocovariances, less the
+     noise's.
+  4. $\kappa^2$: the cortical variance above the noise, relative to the
+     texture's.
+  5. Each segment's mean is removed and the bias this causes (about $S/L$
+     for a segment of $L$ samples) is corrected.
+  6. A texture without a stationary AR(2) above the noise is off.
+
+  The spectral fit then starts from the step model's solution.
+
+  With `spectral_texture="scan"` (default) one texture serves the scan; with
+  `"node"` each node gets its own, pooled over its neighbours within
+  `reg_sigma` (or the finest multigrid spacing). Both are held during a
+  solve, and re-estimated by every fit of a refinement.
+- `result.info["spectral"]` reports:
+  - the noise's SD and correlation;
+  - the texture's period, regularity, SD and cortical amplitude $\kappa$
+    (medians over the nodes with texture);
+  - the fraction of nodes with texture.
 
 ## Curvature penalty
 
@@ -171,3 +267,11 @@ $$
 - H. R. Buie et al., *Automatic segmentation of cortical and trabecular
   compartments based on a dual threshold technique for in vivo micro-CT bone
   analysis*, Bone 41:505–515, 2007.
+- R. E. Kalman, *A new approach to linear filtering and prediction
+  problems*, J. Basic Eng. 82(1):35–45, 1960.
+- G. U. Yule, *On a method of investigating periodicities in disturbed
+  series*, Phil. Trans. R. Soc. A 226:267–298, 1927; G. Walker, *On
+  periodicity in series of related terms*, Proc. R. Soc. A 131:518–532,
+  1931.
+- R. Dahlhaus, *Fitting time series models to nonstationary processes*,
+  Ann. Stat. 25(1):1–37, 1997.

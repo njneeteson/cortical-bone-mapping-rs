@@ -50,6 +50,7 @@ METHOD_OPTIONS = {
     "local": dict(method="local"),
     "multigrid": dict(method="multigrid", multigrid_spacings=(16.0, 8.0, 4.0, 2.0)),
     "regularized": dict(method="regularized"),
+    "spectral": dict(method="regularized", profile_model="spectral"),
     "volumetric": dict(method="volumetric", vol_scanner_axis=0),
 }
 DEFAULT = "volumetric"  # the method whose refinement is animated
@@ -121,6 +122,8 @@ def run_method(method, img, sp, labels, starts, names):
                    bone_outside_cm3=bone_outside(labels, b, rr.periosteal_mask, sp))
         if r.volumetric is not None:
             row["psf_mm"] = [float(r.volumetric["sigma_xy"]), float(r.volumetric["sigma_z"])]
+        if "spectral" in r.info:
+            row["spectral"] = r.info["spectral"]
         bone = dict(row=row, peri=(r.surface_vertices, r.surface_faces), endo=(rr.endosteal_vertices, r.surface_faces),
                     nodes=(r.points, r.faces), thickness=t)
         if keep:

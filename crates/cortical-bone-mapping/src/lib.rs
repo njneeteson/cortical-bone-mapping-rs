@@ -145,14 +145,14 @@ pub use fit::profiles::NormalConstraint;
 pub use fit::psf::PsfModel;
 pub use operators::{mesh_curvature, CurvatureMeasure, CurvatureMode, Distance};
 pub use options::{
-    AxialBlur, CurvatureOptions, LaplacianScale, Method, ModelOptions, Options, RhoCMode, SamplingOptions, SigmaMode,
-    Site, SolverOptions, SurfaceOptions, VolumetricOptions,
+    AxialBlur, CurvatureOptions, LaplacianScale, Method, ModelOptions, Options, ProfileModel, RhoCMode,
+    SamplingOptions, SigmaMode, Site, SolverOptions, SurfaceOptions, TextureScope, VolumetricOptions,
 };
 pub use pipeline::run;
 pub use refine::{
     cortical_masks, refine_segmentation, refine_segmentation_excluding, FreezeOptions, IterationStats, RefineOptions,
     RefineResult, ScannerState,
 };
-pub use result::{CbmResult, FitInfo, VolumetricInfo};
+pub use result::{CbmResult, FitInfo, SpectralInfo, VolumetricInfo};
 pub use surface::mesh::Mesh;
 pub use volume::{Geometry, Voxel};
