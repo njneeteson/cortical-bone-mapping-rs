@@ -122,7 +122,7 @@ uninjured. There is no ground truth.
 | refinement | `refine_bones`, every other bone excluded | per method, below |
 
 Shared by every method: profiles 4 mm out and 8 mm in at 0.25 mm,
-per-node densities (`global_params=()`), `ρc` estimated once for all eight
+per-node densities (`global_params=()`), $\rho_c$ estimated once for all eight
 bones (1488 HU), `reg_sigma` 3 mm over 500 neighbours (regularised,
 volumetric), multigrid spacings 16, 8, 4 and 2 mm, at most 150 moves. The
 volumetric model's PSF, fitted to all eight bones: 0.67 mm in-plane, 0.74 mm
@@ -242,7 +242,7 @@ cortex is the subchondral plate.
 | refinement | `refine_bones` on the tibia, the other bones excluded, at most 15 moves | 1D regularised |
 
 Settings: the knee preset at 60.7 µm with profiles 5 mm out and 5 mm in,
-`ρc` estimated (754 mg HA/cm³), unconstrained normals, the surface on every
+$\rho_c$ estimated (754 mg HA/cm³), unconstrained normals, the surface on every
 4th voxel (`grid_step=4`, about 180 000 nodes), `reg_sigma` 25 voxels
 (1.52 mm) with neighbours reaching 3 σ.
 
@@ -292,7 +292,7 @@ scripts use `nibabel`).
 |---|---|
 | 1. export | the volumetric result as a NIfTI label map on the CT's grid, one label per bone (`knee.py --export`) |
 | 2. correct | in ITK-SNAP: paint roughly *outside* the missed cortex; here 1.9 cm³ added to the left femur over 31 mm (50 slices) |
-| 3. refine again | the corrected labels as the start of `refine_bones` for the edited bone only, with the scan's `ρc` and PSF held and the other bones excluded |
+| 3. refine again | the corrected labels as the start of `refine_bones` for the edited bone only, with the scan's $\rho_c$ and PSF held and the other bones excluded |
 
 ```python
 labels = ...                                     # the corrected label map, as an array on the image grid

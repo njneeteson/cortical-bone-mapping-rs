@@ -17,7 +17,7 @@ freedom, instead of carrying one node per boundary voxel:
   profile, or the volumetric model's voxel-wise version) is then written in
   terms of the signed distance to that implicit surface. The fit adjusts the
   RBF weights (where the surface is) together with the cortical parameters
-  (thickness, densities), rather than fitting edge offsets `m` at fixed nodes
+  (thickness, densities), rather than fitting edge offsets $m$ at fixed nodes
   and moving the surface afterwards.
 
 ## Why it might help
@@ -35,27 +35,30 @@ The idea is close to how SPH represents continua with sparse particles,
 and several of its tools carry over:
 
 - **Kernel interpolation.** SPH carries properties on particles and
-  interpolates them with a compact smoothing kernel `W(r, h)`:
-  `A(x) = Σ_j V_j A_j W(x − x_j, h)`, with analytic gradients from `∇W`.
-  Here the particles would carry the cortical parameters (`m`, `t`, the
+  interpolates them with a compact smoothing kernel $W(r, h)$:
+  $A(x) = \sum_j V_j A_j\, W(x - x_j, h)$, with analytic gradients from
+  $\nabla W$. Here the particles would carry the cortical parameters ($m$,
+  $t$, the
   densities) and the surface offset, so every band voxel gets its
   parameters from the kernel-weighted particles around it, not from one
   triangle's three vertices.
 - **Free surfaces from a colour function.** SPH finds a fluid's free
   surface, its normal and its curvature from a "colour field"
-  `c(x) = Σ_j V_j W(x − x_j, h)` (normal `∇c / |∇c|`, curvature `−∇·n̂`), as
-  in surface-tension models (Brackbill et al. 1992; Morris 2000). Particles
-  placed inside the bone would define the bone's surface as a level of `c`:
+  $c(x) = \sum_j V_j\, W(x - x_j, h)$ (normal $\hat n = \nabla c / |\nabla c|$,
+  curvature $-\nabla \cdot \hat n$), as in surface-tension models (Brackbill
+  et al. 1992; Morris 2000). Particles placed inside the bone would define
+  the bone's surface as a level of $c$:
   an implicit surface with normals and curvature built in.
 - **Particle shifting.** SPH keeps its particles evenly spread by small
   corrective shifts; here particles would follow the surface as it moves
   (Lagrangian), instead of remeshing a level set every move.
 - **Kernel corrections.** Near a boundary SPH renormalises its kernel
   (Shepard and moving-least-squares corrections) so that constants and
-  linear fields are reproduced, much as `ω` normalises its Gaussian weights.
+  linear fields are reproduced, much as $\omega$ normalises its Gaussian
+  weights.
   The one-sided neighbourhoods at the image's cut ends need the same.
 - **Neighbour search.** Compact kernels plus cell lists keep everything
-  `O(N)`.
+  $O(N)$.
 
 A close cousin from graphics is point-set surfaces: a surface defined by
 moving least squares over a cloud of points with Gaussian weights (Alexa et

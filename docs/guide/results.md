@@ -17,7 +17,7 @@ res.rho_c                         # the cortical density used
 res.faces                         # (F, 3) triangles between the nodes
 ```
 
-The periosteal and endosteal edges lie at `m - t/2` and `m + t/2` along each
+The periosteal and endosteal edges lie at $m - t/2$ and $m + t/2$ along each
 normal (positive inwards):
 
 ```python
@@ -31,7 +31,7 @@ the bone (`exclude_border`) and outside a `sub_mask` are not fitted.
 `res.vertex_ids` maps each node to its vertex.
 
 With `keep_profiles=True`, `res.profiles` holds the sampled profiles at
-positions `res.profile_x`, and `res.model(i)` the fitted model of node `i`,
+positions `res.profile_x`, and `res.model(i)` the fitted model of node $i$,
 to check a fit by eye.
 
 `res.info` holds diagnostics: iterations, costs, convergence and timings.

@@ -6,8 +6,8 @@ tied together. Set the method with `method=`.
 | method | what it fits | use it for |
 |---|---|---|
 | `"local"` | each node's profile on its own (Treece et al. 2010) | a quick look, or a comparison with the original method |
-| `"multigrid"` | `m, t, σ` on sparse control points, coarse to fine (Neeteson & Boyd 2025) | smooth thickness maps at low cost |
-| `"regularized"` | `m, t, σ` per node with a spatial smoothness penalty (Neeteson & Boyd 2025) | the default; the presets use it |
+| `"multigrid"` | $m$, $t$, $\sigma$ on sparse control points, coarse to fine (Neeteson & Boyd 2025) | smooth thickness maps at low cost |
+| `"regularized"` | $m$, $t$, $\sigma$ per node with a spatial smoothness penalty (Neeteson & Boyd 2025) | the default; the presets use it |
 | `"volumetric"` | every voxel of a band around the surface, with one PSF for the scan (extension) | the most accurate thickness, at a few times the cost |
 
 From the [examples](../examples.md):
@@ -84,7 +84,7 @@ res.volumetric["std_error_t"]                           # per-node standard erro
   number.
 - If you know the scanner's PSF, give it (`vol_sigma_xy=`, `vol_sigma_z=`)
   and it is not fitted.
-- `m` and `t` are smoothed as in the regularised method (`vol_edge_lambda`,
+- $m$ and $t$ are smoothed as in the regularised method (`vol_edge_lambda`,
   default 1) and carry a `"change"` curvature penalty
   (`vol_curvature_weight`, default 0.3).
 - `res.volumetric` also holds the noise level and, per node, the share of
@@ -105,7 +105,7 @@ full.
 
 ## Cortical density
 
-The cortical density `ρc` is never fitted per node. Give it if you know it
+The cortical density $\rho_c$ is never fitted per node. Give it if you know it
 (`rho_c=1000.0`, Table 1 of our paper for calibrated HR-pQCT), or use
 `rho_c="estimate"`, one value estimated from the nodes whose cortex is
 thick enough to reach its density. `rho_c="profile_max"` takes each node's

@@ -36,7 +36,7 @@ what was decided, and why.
 ## Where things stood (end of 2026-11-26)
 
 Test case throughout: the tall slab of TR_1 (256 slices, ±128 around the
-mask's mid-height), `grid_step` 4 (139 820 nodes), σ_reg 25 voxels
+mask's mid-height), `grid_step` 4 (139 820 nodes), $\sigma_{reg}$ 25 voxels
 (1.52 mm, neighbours reaching 3σ_reg), inside 5 mm, `vol_init_from_local`,
 the fibula excluded, curvature penalty on.
 
@@ -44,7 +44,7 @@ the fibula excluded, curvature penalty on.
 
 - The field fit's stall with the curvature penalty on: degenerate rows of
   the Gaussian Laplacian, now without a curvature residual (below).
-- A line search along accepted steps with gain ratio `ρ > 1`, for the
+- A line search along accepted steps with gain ratio $\rho > 1$, for the
   linear convergence of Gauss–Newton on large (misfit) residuals: the same
   solution (5 µm at most per node after 100 iterations), the cost reached by
   iteration 61 instead of 100, the 99th percentile step measure about 3×
@@ -79,8 +79,8 @@ records the peak after loading and after the fit).
    confirm the band time and the peak memory after the fit.
 2. Regularisation strength (asked by the user): the penalties end at about
    3 % of the cost (data 9.99·10⁴, smoothing 2.5·10³, curvature 5.8·10²).
-   The nodes that converge slowly have little contrast (`ρs` close to
-   `ρb`), so the data barely fix their position and the penalties are too
+   The nodes that converge slowly have little contrast ($\rho_s$ close to
+   $\rho_b$), so the data barely fix their position and the penalties are too
    weak to. Run the slab with `reliability=True` for the per-node data share
    (how many nodes the data alone decide), then with `vol_edge_lambda` and
    `vol_lambda` at 10× to see whether the slow tail converges and how much
@@ -104,9 +104,9 @@ records the peak after loading and after the fit).
    changes. Proposed: intensity as u16 over the band's own range (rounding
    SD ≈ 0.01 against a noise SD of about 100: lossless in effect, and exactly
    the precision of int16 AIMs and integer HU), depth as u16 over
-   `[−outside, inside]` (0.15 µm steps; not 8 bits, 39 µm, coarser than the
+   $[-\mathrm{outside}, \mathrm{inside}]$ (0.15 µm steps; not 8 bits, 39 µm, coarser than the
    changes we want to see), the two barycentric coordinates as u16 each,
-   the axial normal component² as u8 (it only mixes σ_xy and σ_z, nearly
+   the axial normal component² as u8 (it only mixes $\sigma_{xy}$ and $\sigma_z$, nearly
    equal on HR-pQCT): 9 bytes instead of 20 (slab 4.5 → 2 GB, whole tibia
    about 8 → 3.6 GB). Quantised inside the library at the band's build, so
    it does not depend on what type users pass: users cannot be expected to
@@ -126,7 +126,7 @@ records the peak after loading and after the fit).
    - the per-node standard errors (reliability) at the HR-pQCT noise
      correlation, still the slowest output when it is wanted.
 6. Then: the whole TR_1 tibia once; the plateau blocks; and later the
-   accuracy and precision work (inside depth 7/10/12 mm, ρc, TR_1–3 with
+   accuracy and precision work (inside depth 7/10/12 mm, $\rho_c$, TR_1–3 with
    SimpleITK registration, the clinical CT's right knee).
 7. Before committing: rerun the example scripts (knee, phantoms,
    benchmarks) whose results and provenance changed.
@@ -140,8 +140,8 @@ records the peak after loading and after the fit).
   fit: its band was the largest move allowed (half the sampling range plus
   3 voxels, 2.68 mm) while the moves were 0.01–0.5 mm, and the
   initialisation searched the closest point for every voxel of the box.
-- **Decided** (exact): the band follows the moves, `max|s|` plus
-  `√3 · grid_step + 1` voxels (the extraction reads `φ` at the corners of
+- **Decided** (exact): the band follows the moves, $\max|s|$ plus
+  $\sqrt3 \cdot$ `grid_step` $+ 1$ voxels (the extraction reads $\varphi$ at the corners of
   the cells the surface crosses); widened with exact distances only on the
   voxels it newly covers (found by a distance transform of the sign),
   narrowed by clamping; the level set tracks how far the surface moved since
@@ -225,16 +225,16 @@ records the peak after loading and after the fit).
 
 - **Found.** On the tall slab, every step after the second was rejected
   although the solver predicted a decrease. Comparing each rejected step's
-  slope `gᵀs` with central differences of the cost, block by block, put the
-  whole predicted decrease on `m` and `t` at two nodes with gradients near
+  slope $g^\top s$ with central differences of the cost, block by block, put the
+  whole predicted decrease on $m$ and $t$ at two nodes with gradients near
   10¹⁵, where the steps (≈ 6·10⁻¹⁷ mm) are below the floating-point
-  resolution of the values themselves (`x + s = x`): no representable step
+  resolution of the values themselves ($x + s = x$): no representable step
   can follow such a gradient. The gradients came from the curvature
   penalty's Gaussian Laplacian: its rows are normalised by their second
-  moment `M2`, and 24 of 139 820 rows (nodes of tiny fragments of the coarse
+  moment $M_2$, and 24 of 139 820 rows (nodes of tiny fragments of the coarse
   surface, a few nearly coincident nodes with nothing else within 3σ) had
-  `M2` down to 10⁻¹⁶ of `2σ²`, so entries of order 10¹⁶.
-- **Decided.** A row whose second moment is below ¼ of `2σ²` (its
+  $M_2$ down to 10⁻¹⁶ of $2\sigma^2$, so entries of order 10¹⁶.
+- **Decided.** A row whose second moment is below ¼ of $2\sigma^2$ (its
   neighbourhood samples less than half the scale) has no curvature residual,
   like the boundary rows of a cotangent Laplacian. A sound row has about 1,
   and an open edge or corner of a flat surface also about 1 (the second
@@ -254,10 +254,10 @@ records the peak after loading and after the fit).
 - **Found.** The solver now logs, per trial step, where the step and
   gradient measures are largest and their median and 99th percentile. By
   iteration 27 the median step was 2·10⁻⁵ of the noise, the 99th percentile
-  4·10⁻³, and the largest 8·10⁻², always on a position `m`, at a different
+  4·10⁻³, and the largest 8·10⁻², always on a position $m$, at a different
   node each time, and shrinking by only about 10 % per iteration. Each
   linear solve stopped at a relative residual of 0.1 after about 4 CG
-  iterations, because the forcing term `min(0.1, √gmax)` follows the
+  iterations, because the forcing term $\min(0.1, \sqrt{g_{max}})$ follows the
   largest gradient, which stays above 10⁻². The slow modes are the ones the
   block-Jacobi preconditioner does not see: positions coupled over many
   nodes by the smoothing and curvature penalties. An outer iteration costs
@@ -287,20 +287,20 @@ records the peak after loading and after the fit).
 - **Found, the cause.** The solver now logs every step's gain ratio ρ
   (actual over predicted decrease). It stayed above 1 throughout, rising
   from 1.46 to about 2. On a quadratic, a step from a curvature overestimated
-  by a factor `c` gives `ρ = (2c − 1)/c` and shrinks the error by only
-  `1 − 1/c` per iteration. The Gauss–Newton product itself is right (it
+  by a factor $c$ gives $\rho = (2c - 1)/c$ and shrinks the error by only
+  $1 - 1/c$ per iteration. The Gauss–Newton product itself is right (it
   equals the Hessian on exact data, `gauss_newton_product_is_the_hessian_on_exact_data`).
   But Gauss–Newton neglects the residuals' second derivatives, and here
   the residuals are mostly model misfit (trabecular texture), not noise, so
-  `JᵀJ` overestimates the curvature along the steps and every step falls
+  $J^\top J$ overestimates the curvature along the steps and every step falls
   short by a similar factor. The phantom's global stage (one profile for a
   whole bone, also a large misfit) showed the same: ρ = 1.365 at every step,
-  its gradient shrinking by exactly `1 − 1/c` = 0.36 per iteration.
-- **Decided.** A line search along accepted steps with `ρ > 1`: the minimum
-  of the parabola through the cost at `x`, its slope `gᵀs` and the cost at
-  the trial, at `α* = −gᵀs / κ`, `κ = 2 (L(x′) − L(x) − gᵀs)` (from 1.25 to 10
+  its gradient shrinking by exactly $1 - 1/c$ = 0.36 per iteration.
+- **Decided.** A line search along accepted steps with $\rho > 1$: the minimum
+  of the parabola through the cost at $x$, its slope $g^\top s$ and the cost at
+  the trial, at $\alpha^* = -g^\top s / \kappa$, $\kappa = 2\,(L(x') - L(x) - g^\top s)$ (from 1.25 to 10
   times the step), taken if it lowers the cost further. It costs one more
-  evaluation only when `ρ > 1`, and is dimensionless and free of the
+  evaluation only when $\rho > 1$, and is dimensionless and free of the
   problem's size. On the phantom's global stage: 12 → 9 iterations, the
   gradient falling 5–10× per iteration instead of 3×; the field stage
   (ρ ≈ 1) is unchanged.
@@ -324,7 +324,7 @@ records the peak after loading and after the fit).
 - **Decided.** A new option, `vol_init_from_local` (off by default until
   validated): every node starts from its own 1D local fit (trusted fits
   only, the rest from the 1D global model), and the PSF from the local fits'
-  blur on thick-cortex nodes (`t > 3σ`, Treece & Gee 2015), less the profile
+  blur on thick-cortex nodes ($t > 3\sigma$, Treece & Gee 2015), less the profile
   smoothing in quadrature. The profiles are sampled once, for the density
   estimate and the start.
 - **Why.** It keeps the volumetric model unchanged and replaces only the
@@ -337,11 +337,11 @@ records the peak after loading and after the fit).
   that by many orders of magnitude more than the data. The PSF from the local
   fits was sane (0.139 / 0.126 mm; 127 000 of 140 000 fits trusted).
 - **Decided.** Every node starts from the parameter-wise median of the
-  trusted local fits within `σ_reg` of it (robust to outlier fits; untrusted
+  trusted local fits within $\sigma_{reg}$ of it (robust to outlier fits; untrusted
   nodes take their neighbours' median).
 - **Result.** The best agreement with the reference so far on the tall slab:
-  CBM `t` against the reference's local thickness per node correlates at
-  0.69 (1D regularised: 0.41), median `t` 0.386 mm (reference 0.42), Ct.Th
+  CBM $t$ against the reference's local thickness per node correlates at
+  0.69 (1D regularised: 0.41), median $t$ 0.386 mm (reference 0.42), Ct.Th
   of the cortical mask 0.76 mm (0.61), cortex Dice 0.54; 262 s at step 4.
   But the field fit still stops after two accepted steps: every further step
   raises the cost even at strong damping, which a consistent Gauss–Newton
@@ -368,7 +368,7 @@ records the peak after loading and after the fit).
   volumetric start.
 - Its median thickness at the nodes, 0.418 mm, matches the reference's
   local thickness at the same nodes (0.403 mm); per node they correlate at
-  0.41. But 12.5 % of nodes fit `t > 2 mm` (up to 4.2 mm), where the model
+  0.41. But 12.5 % of nodes fit $t > 2$ mm (up to 4.2 mm), where the model
   probably takes dense trabecular or subchondral bone for cortex; Ct.Th of
   the resulting cortical mask is therefore 2.04 mm (reference 0.61) and its
   Dice 0.28. To check on the plateau blocks, where the reference is
@@ -394,7 +394,7 @@ records the peak after loading and after the fit).
   residual); the gradient test is the cosine between a variable's Jacobian
   column and its own residuals, the step test the largest change a step
   makes in any node's predictions in units of the noise, tested on accepted
-  steps near a stationary point (`gradient ≤ √gtol`). Conjugate gradients
+  steps near a stationary point (gradient $\le \sqrt{\mathrm{gtol}}$). Conjugate gradients
   stop in the preconditioned norm. Defaults `gtol = 1e-8`, `xtol = 1e-3`.
 - **Validated.** Same accuracy on every method and size of the benchmark
   slabs (RMSE identical to 0.001 µm), run time −2 % overall; tests that the
@@ -404,8 +404,8 @@ records the peak after loading and after the fit).
 ### Penalty weights
 
 - **Decided** (with the user): the regularised and volumetric penalties are
-  weighted by the squared contrast `(ρc − ρs)²` (ρs from the global model),
-  not by `ρc²` as in our 2025 paper, which depends on the intensities' zero.
+  weighted by the squared contrast $(\rho_c - \rho_s)^2$ ($\rho_s$ from the global model),
+  not by $\rho_c^2$ as in our 2025 paper, which depends on the intensities' zero.
 
 ### Units
 

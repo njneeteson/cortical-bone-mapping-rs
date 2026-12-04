@@ -11,8 +11,8 @@ import cortical_bone_mapping_rs as cbm
 ## Coordinates
 
 Images are NumPy arrays, and every coordinate is physical (e.g. mm) in
-array-axis order: voxel `(i, j, k)` of an array indexed `(z, y, x)` is at
-`origin + (i, j, k) * spacing`. Axis 0 is taken to be the scanner's axis
+array-axis order: voxel $(i, j, k)$ of an array indexed `(z, y, x)` is at
+$\mathrm{origin} + (i, j, k) \cdot \mathrm{spacing}$. Axis 0 is taken to be the scanner's axis
 (the slice direction).
 
 ## Thickness on a segmentation
@@ -47,7 +47,7 @@ True
 The global fits print their progress to stderr; `progress_every=0` silences
 them, and `verbose=False` silences refinement.
 
-`res.thickness` and `res.center` are the fitted `t` and `m` per node,
+`res.thickness` and `res.center` are the fitted $t$ and $m$ per node,
 `res.points` and `res.normals` the nodes and their inward normals. The
 fitted surfaces and masks follow from them:
 

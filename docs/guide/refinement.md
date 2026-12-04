@@ -77,7 +77,7 @@ rr = cbm.refine_segmentation(image, start, options=options, refine=refine)
 Level-set remeshing and freezing are on by default because they made
 refinement converge on the clinical knee CT.
 
-The scanner's parameters (an estimated `ρc`, the volumetric PSF) are held
+The scanner's parameters (an estimated $\rho_c$, the volumetric PSF) are held
 fixed during a pass and re-estimated on the refined surface between passes
 (`scanner_passes`, default up to 3).
 
@@ -119,7 +119,7 @@ ITK-SNAP, MITK or 3D Slicer and refine again from it:
 3. Read the corrected mask back as an array and use it as the start:
    `cbm.refine_segmentation(image, corrected, options=options)`, or
    `cbm.refine_bones(..., bones=[edited])` for one bone of several. Hold the
-   scan's `ρc` and PSF at their earlier values (pass them in `options`) so
+   scan's $\rho_c$ and PSF at their earlier values (pass them in `options`) so
    that the edit does not change them.
 
 The library takes and returns arrays; reading and writing files is up to

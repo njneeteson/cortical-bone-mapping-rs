@@ -39,7 +39,7 @@ flowchart TB
 
 Images of any common numeric type are read in place; masks are `uint8`.
 Coordinates are physical and in array-axis order everywhere: voxel
-`(i, j, k)` is at `origin + (i, j, k) * spacing`.
+$(i, j, k)$ is at $\mathrm{origin} + (i, j, k) \cdot \mathrm{spacing}$.
 
 ## Crate modules
 
@@ -90,12 +90,12 @@ flowchart LR
 | `surface` | surface nets (`nets`), the mesh and its Taubin smoothing (`mesh`), the level set of refinement (`levelset`), rasterising a mesh to a mask (`voxelize`), closest points and surface distances |
 | `fit` | `fit_surface`: the stages common to every method, then the method |
 | `fit::profiles` | sampling the image along each node's inward normal |
-| `fit::density`, `fit::psf` | the cortical density `ρc` and the blur (fixed, a PSF, or estimated) |
+| `fit::density`, `fit::psf` | the cortical density $\rho_c$ and the blur (fixed, a PSF, or estimated) |
 | `fit::local` | one bounded Levenberg–Marquardt fit per profile |
 | `fit::global` | the Gauss–Newton / conjugate-gradient solver shared by the global methods, behind the `LeastSquares` trait |
 | `fit::multigrid`, `fit::regularized` | the 1D global methods: problems for `fit::global` |
 | `fit::volumetric` | the volumetric model: its voxel band, its problem for `fit::global`, its reliability outputs |
-| `operators` | sparse operators on the nodes: neighbourhoods, the smoothing `ω`, curvature penalties, multigrid interpolation |
+| `operators` | sparse operators on the nodes: neighbourhoods, the smoothing $\omega$, curvature penalties, multigrid interpolation |
 | `refine` | segmentation refinement: the move–refit loop, freezing, scanner parameters, trust and stall diagnosis |
 | `segmentation` | starting segmentations: Otsu thresholds, bone labels, hulls, Buie's method, morphology |
 | `phantoms` | synthetic images with known truth, for the tests |
@@ -143,9 +143,9 @@ What each stage produces, and roughly what it costs:
 | stage | output | size |
 |---|---|---|
 | surface nets | `Mesh` | one vertex per grid cell the boundary crosses (about one per boundary voxel); two triangles per vertex |
-| profiles (1D) | `Profiles` | `n × M` `f32`, `M = (outside + inside) / resolution + 1` |
-| band (volumetric) | `Band` | 20 bytes per voxel within `[−outside, inside]` of the surface (32 with the reliability outputs, which need each voxel's grid index); its build holds 36 more per voxel of the slices not yet placed |
-| smoothing operator `ω` | `SmoothingOperator` | 8 bytes per neighbour per node (`reg_neighbours`) |
+| profiles (1D) | `Profiles` | `n × M` `f32`, $M = (\mathrm{outside} + \mathrm{inside}) / \mathrm{resolution} + 1$ |
+| band (volumetric) | `Band` | 20 bytes per voxel within $[-\mathrm{outside}, \mathrm{inside}]$ of the surface (32 with the reliability outputs, which need each voxel's grid index); its build holds 36 more per voxel of the slices not yet placed |
+| smoothing operator $\omega$ | `SmoothingOperator` | 8 bytes per neighbour per node (`reg_neighbours`) |
 | solver state | variables, gradient, blocks | tens of doubles per node |
 | result | `CbmResult` | 5 parameters, residual, point and normal per node; the surface |
 
@@ -207,12 +207,12 @@ flowchart TB
 ```
 
 The state carried from fit to fit (`refine::state::NodeState`) is per
-surface vertex: warm-start parameters (with `m` shifted by the move), how
+surface vertex: warm-start parameters (with $m$ shifted by the move), how
 long the node has been still, whether it is frozen or held. When the level
 set extracts a new mesh, every new vertex takes the state of the nearest
 moved old vertex.
 
-The scanner parameters (`ρc`, and the volumetric model's PSF) are held
+The scanner parameters ($\rho_c$, and the volumetric model's PSF) are held
 through a pass and re-fitted between passes (`refine::scanner`): every fit
 inside a pass uses the same values, so the edges do not shift because the
 blur did.

@@ -67,7 +67,7 @@ for label, rr in results.items():
 {func}`~cortical_bone_mapping_rs.refine_bones` refines one bone at a time,
 from the smallest to the largest:
 
-- the scanner's parameters (an estimated `ρc`, the volumetric model's PSF)
+- the scanner's parameters (an estimated $\rho_c$, the volumetric model's PSF)
   are estimated once on all the bones together and held in every bone's
   fit ({func}`~cortical_bone_mapping_rs.shared_scanner`; `shared=False` to
   estimate them per bone). Give the options as an `Options` object, as

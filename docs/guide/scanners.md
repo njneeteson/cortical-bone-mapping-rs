@@ -3,7 +3,7 @@
 Lengths are in the units of `spacing` (mm throughout this documentation),
 and densities in the image's units: mg HA/cm³ for calibrated HR-pQCT,
 Hounsfield units for clinical CT. The model's initial values and bounds
-(`init`, `lower`, `upper`, in the order `m, t, σ, ρs, ρb`) are in the same
+(`init`, `lower`, `upper`, in the order $m$, $t$, $\sigma$, $\rho_s$, $\rho_b$) are in the same
 units, so they need to suit your scanner.
 
 ## HR-pQCT
@@ -22,7 +22,7 @@ options = cbm.Options.preset("knee", voxel=0.0607)    # subchondral bone of the 
 | sampling | 5 mm outside, 15 mm inside, every voxel | same |
 | profile smoothing | σ = 3 samples | same |
 | normals | in the plane of the slices | along the scanner axis |
-| method | regularised, `λ = 1`, `σ_reg = 1.942 mm`, 500 neighbours | 1000 neighbours |
+| method | regularised, $\lambda = 1$, $\sigma_{reg} = 1.942$ mm, 500 neighbours | 1000 neighbours |
 | multigrid spacings | 128 to 16 voxels | 256 to 16 voxels |
 
 Any field can be overridden: `Options.preset("radius_tibia", rho_c="estimate",
@@ -55,8 +55,8 @@ options = cbm.Options(
 - `global_params=()` fits the soft-tissue and trabecular densities per
   node, because over a large field of view the trabecular density varies
   (dense epiphyses, fatty marrow in the shaft).
-- The bounds on `ρs` and `ρb` are wide enough for Hounsfield units, and the
-  lower bound on `m` matches `outside`.
+- The bounds on $\rho_s$ and $\rho_b$ are wide enough for Hounsfield units, and the
+  lower bound on $m$ matches `outside`.
 - The cortex is often thinner than the blur, so treat thicknesses below
   about one voxel with care.
 

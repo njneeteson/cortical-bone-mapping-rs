@@ -6,39 +6,40 @@
 
 Refinement today is a fixed-point iteration: fit the profile model (or the
 volumetric model) at every node of a fixed surface, move each node by a
-fraction of its fitted edge offset `m − t/2`, remesh, and fit again. It
+fraction of its fitted edge offset $m - t/2$, remesh, and fit again. It
 converges in practice, but nothing guarantees that it descends a single
 objective, and its convergence test is a heuristic on the displacements.
 
 The same problem can be posed as a level-set active contour: the periosteal
-surface `Γ` is the zero level of `φ`, evolving as
+surface $\Gamma$ is the zero level of $\varphi$, evolving as
 
-```text
-φ_τ + F |∇φ| = 0
-```
+$$
+\frac{\partial \varphi}{\partial \tau} + F\, |\nabla \varphi| = 0
+$$
 
-with a normal speed `F` derived from the cortical bone mapping model, so that
+with a normal speed $F$ derived from the cortical bone mapping model, so that
 the surface flows down the model's misfit. Two forms:
 
 - **The shape derivative of the volumetric model's cost.** With the band's
   voxels assigned to the surface by closest point, the cost is
-  `E(Γ, θ) = ½ Σ_x w(x) (I(x) − f(d_Γ(x); θ))² + penalties`, `d_Γ` the signed
-  distance to `Γ` and `θ` the fields (`t`, densities, PSF). For fixed `θ`,
-  the speed `F = −δE/δΓ` at a surface point is the derivative of the misfit
-  of the voxels it owns with respect to moving it along its normal, which is
-  what the Gauss–Newton step in `m` already estimates. Alternating
-  (`θ` by the current solver, `Γ` by the flow) is block coordinate descent on
-  one energy.
-- **A speed field from the 1D fits.** Each profile's fitted `m` is a local
-  estimate of where the edge is; `F` interpolated from the trusted nodes'
-  `m` (the current refinement's displacement, made a continuous field) gives
+  $E(\Gamma, \theta) = \tfrac12 \sum_x w(x)\, \big(I(x) - f(d_\Gamma(x); \theta)\big)^2$
+  plus the penalties, $d_\Gamma$ the signed distance to $\Gamma$ and
+  $\theta$ the fields ($t$, densities, PSF). For fixed $\theta$, the speed
+  $F = -\delta E / \delta \Gamma$ at a surface point is the derivative of the
+  misfit of the voxels it owns with respect to moving it along its normal,
+  which is what the Gauss–Newton step in $m$ already estimates. Alternating
+  ($\theta$ by the current solver, $\Gamma$ by the flow) is block coordinate
+  descent on one energy.
+- **A speed field from the 1D fits.** Each profile's fitted $m$ is a local
+  estimate of where the edge is; $F$ interpolated from the trusted nodes'
+  $m$ (the current refinement's displacement, made a continuous field) gives
   a flow whose fixed points are the current method's.
 
 Regularisation enters as the standard terms: mean-curvature flow
-(`F += κ H`, the length or area penalty of Chan & Vese), or the curvature
+($F \mathrel{+}= \kappa H$, the length or area penalty of Chan & Vese), or the curvature
 penalty we already have. A second, coupled level set for the endosteal surface
 with a thickness constraint is the coupled-surfaces construction of Zeng et
-al. (1999) for the cerebral cortex, here with `t` from the model instead of a
+al. (1999) for the cerebral cortex, here with $t$ from the model instead of a
 fixed range.
 
 ## Why it is interesting
@@ -56,10 +57,10 @@ fixed range.
 ## Open questions
 
 - Time step and stability: the flow moves by sub-voxel amounts per step; an
-  implicit or Newton-like step (the current fit's `m` is one) avoids tiny
+  implicit or Newton-like step (the current fit's $m$ is one) avoids tiny
   explicit steps.
 - How the speed is extended off the surface (Adalsteinsson & Sethian 1999)
-  and how often `φ` is re-distanced.
+  and how often $\varphi$ is re-distanced.
 - Whether the alternating scheme converges faster than the current
   fit-and-move iteration on real data (TRIKNEE, the clinical knee).
 - Cost: the narrow band only needs to cover one step's motion (see the

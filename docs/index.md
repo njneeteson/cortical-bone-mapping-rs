@@ -6,8 +6,8 @@ periosteal and endosteal surfaces, from CT and HR-pQCT images.
 
 At every vertex of the bone's outer surface, CBM samples a density profile
 along the inward normal and fits a blurred three-level step model (soft
-tissue, cortex, trabecular bone): the cortical thickness `t`, the position
-`m` of the cortex, the blur `σ` and the soft-tissue and trabecular
+tissue, cortex, trabecular bone): the cortical thickness $t$, the position
+$m$ of the cortex, the blur $\sigma$ and the soft-tissue and trabecular
 densities.
 
 ![Volumetric refinement of both knees of a clinical CT](../examples/images/knee_refinement.gif)
