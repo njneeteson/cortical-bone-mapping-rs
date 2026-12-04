@@ -17,8 +17,7 @@ Boyd, *Comput. Biol. Med.*).
 ## The profile model
 
 $$
-\hat f(x) = \rho_s + \frac{\rho_c - \rho_s}{2}\left[1 + \operatorname{erf}\frac{x - m + t/2}{\sigma\sqrt2}\right]
-          + \frac{\rho_b - \rho_c}{2}\left[1 + \operatorname{erf}\frac{x - m - t/2}{\sigma\sqrt2}\right]
+\hat f(x) = \rho_s + \frac{\rho_c - \rho_s}{2}\left[1 + \mathrm{erf}\frac{x - m + t/2}{\sigma\sqrt2}\right] + \frac{\rho_b - \rho_c}{2}\left[1 + \mathrm{erf}\frac{x - m - t/2}{\sigma\sqrt2}\right]
 $$
 
 | symbol | meaning |
@@ -50,9 +49,7 @@ least squares (`profile_model="spectral"`, below).
 The global methods minimise
 
 $$
-L = \frac{1}{2NM}\sum_{ij}\gamma_j(\hat f_{ij} - f_{ij})^2
-  + \frac{\lambda(\rho_c - \rho_{s0})^2}{2N}\left[\frac{\lVert\omega m\rVert^2}{t_0^2} + \frac{\lVert\omega t\rVert^2}{t_0^2}
-  + \frac{\lVert\omega\sigma\rVert^2}{\sigma_0^2}\right]
+L = \frac{1}{2NM}\sum_{ij}\gamma_j(\hat f_{ij} - f_{ij})^2 + \frac{\lambda(\rho_c - \rho_{s0})^2}{2N}\left[\frac{\lVert\omega m\rVert^2}{t_0^2} + \frac{\lVert\omega t\rVert^2}{t_0^2} + \frac{\lVert\omega\sigma\rVert^2}{\sigma_0^2}\right]
 $$
 
 - $\omega x_i = x_i - \sum_k g(d_{ik})x_k / \sum_k g(d_{ik})$ over the `reg_neighbours`
@@ -127,7 +124,7 @@ The profile is then Gaussian, $y \sim \mathcal{N}(\hat f,\, \Sigma)$, and its
 negative log-likelihood replaces the least squares:
 
 $$
-L_{\text{data}} = \frac{S_\infty}{NM}\sum_i\left[\tfrac12 (y_i - \hat f_i)^\top \Sigma_i^{-1}(y_i - \hat f_i) + \tfrac12\log\frac{\det\Sigma_i}{\det\Sigma_i^\circ}\right],
+L_{\mathrm{data}} = \frac{S_\infty}{NM}\sum_i\left[\tfrac12 (y_i - \hat f_i)^\top \Sigma_i^{-1}(y_i - \hat f_i) + \tfrac12\log\frac{\det\Sigma_i}{\det\Sigma_i^\circ}\right],
 \qquad S_\infty = \sigma_n^2\,\frac{1 + \varphi}{1 - \varphi}
 $$
 
@@ -148,7 +145,7 @@ $$
 - $\Sigma_i^\circ$ is the noise alone's covariance, so that the cost is zero
   at a perfect fit of the noise. The scale $S_\infty$, the noise's long-run
   variance, has two effects:
-  - with white noise and no texture, $L_{\text{data}}$ is exactly the
+  - with white noise and no texture, $L_{\mathrm{data}}$ is exactly the
     unweighted least squares;
   - with correlated noise, its weight on the slowest variations is still
     that of least squares.

@@ -36,7 +36,7 @@ the surface flows down the model's misfit. Two forms:
   a flow whose fixed points are the current method's.
 
 Regularisation enters as the standard terms: mean-curvature flow
-($F \mathrel{+}= \kappa H$, the length or area penalty of Chan & Vese), or the curvature
+(adding $\kappa H$ to $F$, the length or area penalty of Chan & Vese), or the curvature
 penalty we already have. A second, coupled level set for the endosteal surface
 with a thickness constraint is the coupled-surfaces construction of Zeng et
 al. (1999) for the cerebral cortex, here with $t$ from the model instead of a
