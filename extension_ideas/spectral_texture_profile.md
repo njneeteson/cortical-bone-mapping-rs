@@ -132,6 +132,13 @@ soft tissue's. Lines: the median provided periosteal (solid) and endosteal
 
 ## What the figures say
 
+These are observations on **one scan of one person**. Cortical and trabecular
+density, trabecular spacing and thickness all differ between people (and
+between sites and with age and disease), so none of the values below is a
+constant of the method: the model's spectral parameters, like its densities,
+are fitted per scan and per node, and the conclusions need checking across
+many people before they shape the design.
+
 - **Trabeculae are bright.** On the plateau, trabeculae within a few mm of
   the plate reach 1000–1200 mg HA/cm³, as bright as the plate itself: the
   mean density alone cannot place the endosteal edge there, which is the
@@ -164,6 +171,12 @@ soft tissue's. Lines: the median provided periosteal (solid) and endosteal
   fields), or the 3D neighbourhoods of the volumetric model.
 
 ## Open questions
+
+- Whether the figures' picture holds across people: subjects and
+  participants with low and high trabecular density, thin and thick
+  trabeculae and cortices, at the knee and at the radius and tibia (the
+  model must work across that whole range, with every such quantity
+  fitted).
 
 - Whether the plate's own texture differs from the trabeculae's in
   frequency or orientation (3D), if not in variance along a profile: a 3D

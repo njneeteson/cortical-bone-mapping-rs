@@ -61,7 +61,9 @@ keeps $m$ and $t$ as the outputs, and the Gauss–Newton machinery generalises
 **Measured since** (`spectral_texture_profile.md`): on the TR_1 plateau the
 local variance is about 1.8 times the noise through the provided subchondral
 plate and the trabecular zone alike. There the plate is not homogeneous at
-61 µm, and this idea alone would not separate them along 1D profiles.
+61 µm, and this idea alone would not separate them along 1D profiles. That
+is one scan of one person; whether it holds across people (who differ in
+cortical and trabecular density, thickness and spacing) is open.
 
 ### 2. A spectral profile model
 
