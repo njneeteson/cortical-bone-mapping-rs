@@ -7,7 +7,8 @@ of an XtremeCT II proximal tibia: the medial plateau inside the periarticular
 analysis regions (a thin subchondral plate) and the anterior wall 12 mm above
 the scan's bottom (a thicker cortex). At every surface node of a patch the
 image and the provided labels are sampled along the inward normal, at the
-voxel spacing, from 2 mm outside to 6 mm inside. Per site:
+voxel spacing, from 2 mm outside to 6 mm inside. A 3D render shows the
+bone's surface with a subset of the sampled profiles. Per site:
 
 1. a few profiles, the provided cortex and trabecular zones shaded;
 2. power spectra (periodograms with a Hann taper, linear trend removed,
@@ -111,7 +112,7 @@ def profiles(img, lab, sp, axis):
     idx = (pts / np.array(sp)).reshape(-1, 3).T
     y = ndimage.map_coordinates(img, idx, order=1, mode="nearest").reshape(len(pts), len(d))
     lp = ndimage.map_coordinates(lab, idx, order=0, mode="nearest").reshape(len(pts), len(d))
-    return d, y, lp
+    return d, y, lp, v[keep], n[keep]
 
 
 def edges(d, lp):
@@ -153,6 +154,45 @@ def ar2(segments, fs):
     return (a1, a2, s2), f, dens, period, radius
 
 
+def coarse_surface(bone, sp, k):
+    """The bone mask's surface from every `k`-th voxel (for display)."""
+    sub = np.ascontiguousarray(bone[::k, ::k, ::k])
+    spk = tuple(s * k for s in sp)
+    options = cbm.Options.preset("knee", voxel=spk[1], spacing=spk)
+    v, f, _ = cbm.mask_surface(sub, spk, options=options)
+    return v, f
+
+
+SITE_COLOURS = ("#e8434f", "#2a7de1")
+
+
+def render_context(bone_surface, sites, every=120):
+    """The bone's surface, translucent, with every `every`-th sampled profile
+    of each site as a line from its outer to its inner end."""
+    import pyvista as pv
+
+    from _common import plotter, pv_mesh, screenshot
+
+    p = plotter((1000, 850))
+    p.add_mesh(pv_mesh(*bone_surface), color="#d9c7a3", smooth_shading=True, ambient=0.3, diffuse=0.7,
+               specular=0.1, opacity=0.35)
+    for (name, s), colour in zip(sites.items(), SITE_COLOURS):
+        a = s["start"][::every] - OUT * s["normal"][::every]
+        b = s["start"][::every] + IN * s["normal"][::every]
+        pts = np.empty((2 * len(a), 3))
+        pts[0::2], pts[1::2] = a, b
+        lines = np.hstack([np.full((len(a), 1), 2), np.arange(2 * len(a)).reshape(-1, 2)]).ravel()
+        p.add_mesh(pv.PolyData(pts[:, ::-1], lines=lines), color=colour, line_width=2)
+        # the label 5 mm outside the patch, clear of its profiles
+        outward = -s["normal"].mean(0)
+        at = s["start"].mean(0) + 5.0 * outward / np.linalg.norm(outward)
+        p.add_point_labels(pv.PolyData(np.array([at[::-1]])), [name], font_size=20, text_color=colour,
+                           shape_color="white", shape_opacity=0.7, show_points=False, always_visible=True)
+    p.view_vector((0.35, -1.0, 0.55), viewup=(0, 0, 1))
+    p.camera.zoom(1.25)
+    return screenshot(p)
+
+
 def main():
     import matplotlib
 
@@ -166,13 +206,24 @@ def main():
     for name, (box, axis) in boxes(cort, trab, roi, sp).items():
         img = raw[box].astype(np.float32) * np.float32(a) + np.float32(b)
         lab = np.where(cort[box], 1, np.where(trab[box], 2, 0)).astype(np.uint8)
-        d, y, lp = profiles(img, lab, sp, axis)
+        d, y, lp, start, normal = profiles(img, lab, sp, axis)
         peri, endo = edges(d, lp)
         print(f"{name}: {len(y)} profiles, provided cortex {np.nanmedian(endo - peri):.2f} mm (median)", flush=True)
-        sites[name] = dict(d=d, y=y, lp=lp, peri=peri, endo=endo)
+        origin = np.array([s.start for s in box]) * np.array(sp)
+        sites[name] = dict(d=d, y=y, lp=lp, peri=peri, endo=endo, start=start + origin, normal=normal)
+    # the whole bone's surface for the context render, on every 4th voxel
+    bone_surface = coarse_surface(cort | trab, sp, 4)
     del raw, cort, trab, roi
     fs = 1.0 / sp[1]  # samples per mm
     IMAGES.mkdir(exist_ok=True)
+
+    # 0. where the profiles come from
+    fig, ax = plt.subplots(figsize=(10, 8.5), layout="constrained")
+    ax.imshow(render_context(bone_surface, sites))
+    ax.set_title("the provided bone surface and every 120th sampled profile (2 mm outside to 6 mm inside)")
+    ax.axis("off")
+    fig.savefig(IMAGES / "spectral_context.png", dpi=110)
+    plt.close(fig)
 
     # 1. profiles
     fig, axes = plt.subplots(1, len(sites), figsize=(13, 4.2), layout="constrained", sharey=True)

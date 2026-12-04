@@ -109,6 +109,14 @@ bottom. At about 20 000 nodes each, the image and the provided labels are
 sampled along the inward normal, at the voxel spacing, from 2 mm outside to
 6 mm inside.
 
+![Where the profiles come from](images/spectral_context.png)
+
+*The provided bone surface (cortex and trabecular masks, every 4th voxel,
+translucent) with every 120th sampled profile of each patch, from 2 mm
+outside to 6 mm inside along the inward normal. Red: the medial plateau,
+inside the periarticular analysis region; blue: the anterior wall, 12 mm
+above the scan's bottom.*
+
 ![Profiles](images/spectral_profiles.png)
 
 *Three profiles per site; shaded, the provided cortex and trabecular zones
