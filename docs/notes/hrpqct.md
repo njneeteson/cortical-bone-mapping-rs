@@ -100,23 +100,47 @@ what was decided, and why.
     variance is at most $(\rho_c - \rho_s)^2/4$ (Bhatia–Davis, for a mixture
     of marrow and bone), and a mean trabecular segment holds at least two of
     its periods (otherwise it cannot be told from a drift).
+  - **Dropped the two-periods rule** (with the user, same day): the rerun
+    switched off the phantoms' genuine texture (0.95 mm period, trabecular
+    segments of about 1.2 mm with profiles 2.5 mm inside), spectral RMSE
+    18/27 → 32/48 µm (radius/tibia). The per-node fakes' SDs already exceed
+    the Bhatia–Davis bound (about 377 at $\rho_c = 754$), and a pooled
+    estimate does not need whole periods per segment.
   - **Next:** a noise model that can follow a reconstruction kernel (an AR(2)
     or ARMA noise, or the kernel's shape measured per scan); then check that
     the texture's resonance is found on HR-pQCT. This is accuracy work, after
     the numerics.
-- **Found, writing the explanation (`docs/spectral.md`).** On a synthetic
-  section (`examples/spectral_illustrations.py`: thresholded band-pass
-  trabeculae, BV/TV 0.2, PSF 0.08 mm, one sample per 61 µm voxel),
-  Yule–Walker on lags 0–2 gives a near-undamped resonance ($r$ 0.993–0.996,
-  and over 1 for a smoother texture: off). Three lags span 0.12 mm of a 1 mm
-  period: they see the autocovariance's PSF-smoothed curvature near zero
-  lag, not its decay. The fitted AR(2) rings far longer than the measured
-  texture, and the innovations keep a lag-one correlation of 0.55. The
-  phantoms ($r$ 0.80–0.83) and TR_1's segments (0.75–0.80) are not this
-  smooth.
-  - **Next** (with the noise model, accuracy work): fit the AR(2) over about
-    one period of lags (a Whittle fit of the spectrum, or least squares on
-    the autocovariances), or model the texture through the PSF.
+- **Found, writing the explanation (`docs/spectral.md`,
+  `examples/spectral_illustrations.py`, 200 TR_1 profiles each on the medial
+  plateau and the anterior wall, step-fitted per profile).** First tried on a
+  synthetic section: Yule–Walker on lags 0–2 gave a near-undamped resonance
+  ($r$ 0.993–0.996). The user asked for real data, which showed more:
+  - **The trabecular texture along the normals is not a resonance on TR_1.**
+    Its autocorrelation decays without a negative lobe and its spectrum has
+    no peak: 3–5 times the noise's power at the lowest frequencies, about
+    the noise's by 4 cycles/mm. Fitted over 1.2 mm of lags (an AR(1) noise
+    and an AR(2) texture, each with an offset for the mean removal): wall
+    period 1.19 mm, $r$ 0.69; plateau a 4.5 mm "period", $r$ 0.66. The
+    extension note's 0.79 mm resonance came from lags 0–2.
+  - **The noise is kernel-shaped**: its correlation is higher at one voxel
+    than an exponential's and then falls faster, and its spectrum falls 2+
+    decades from 1 to 8 cycles/mm. The
+    library's AR(1) from lags 0–1 gives $\varphi$ 0.79–0.88 (fitted over
+    1.2 mm: 0.59–0.67), the excess subtracted from the trabecular lags leaves
+    poles at $|z|$ 1.10–1.13, and the texture is off (rule 1). So on TR_1 the
+    library's gain (cortex Dice 0.36 → 0.63) is the correlated noise alone.
+  - **The resonance rule (complex poles) is the wrong criterion**: a correct
+    HR-pQCT texture is barely a resonance either. What separates the
+    clinical CT's drift is correlation length and amplitude relative to the
+    cortex.
+  - Per profile, unregularised, the spectral and step thicknesses are close
+    (plateau medians 0.94 and 0.86 mm against 0.97 provided; wall 0.28 and
+    0.32 against 0.42), and 5 of 400 spectral fits run away past 2.5 mm.
+    Single profiles cannot tell dense subchondral bone from the plate.
+  - **Next** (accuracy work, in order): a kernel-shaped noise model (AR(2) or
+    ARMA, or the measured kernel); the texture estimated over about one
+    period of lags; the acceptance rule by correlation length and amplitude,
+    re-checked on the clinical knee; then the HR-pQCT examples again.
 - **Benchmark cylinders** (134 112 nodes, white noise and no trabecular
   texture; before the two changes above): 11.8 s and 789 MB against 5.3 s and 789 MB for the regularised
   fit with 500 neighbours; thickness RMSE 8.4 µm against 14.3 µm (on this
@@ -412,7 +436,7 @@ records the peak after loading and after the fit).
   its gradient shrinking by exactly $1 - 1/c$ = 0.36 per iteration.
 - **Decided.** A line search along accepted steps with $\rho > 1$: the minimum
   of the parabola through the cost at $x$, its slope $g^\top s$ and the cost at
-  the trial, at $\alpha^* = -g^\top s / \kappa$, $\kappa = 2\,(L(x') - L(x) - g^\top s)$ (from 1.25 to 10
+  the trial, at $\alpha^* = -g^\top s / \kappa$, $\kappa = 2(L(x') - L(x) - g^\top s)$ (from 1.25 to 10
   times the step), taken if it lowers the cost further. It costs one more
   evaluation only when $\rho > 1$, and is dimensionless and free of the
   problem's size. On the phantom's global stage: 12 → 9 iterations, the

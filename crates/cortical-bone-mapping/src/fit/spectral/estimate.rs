@@ -34,10 +34,9 @@
 //! smooth drift rather than an oscillation, too few samples) is off. So is
 //! one that no trabecular bone could produce: a variance above
 //! `(ρc − ρs)²/4` (the Bhatia–Davis bound for a mixture of marrow, about
-//! `ρs`, and bone, at most `ρc`; `ρs` the starts' median), or fewer than two
-//! periods in a mean trabecular segment (then an oscillation cannot be told
-//! from a drift: pooled over a few neighbours, the misfit of a dense plateau
-//! passes for a texture of a several-mm period and thousands of HU).
+//! `ρs`, and bone, at most `ρc`; `ρs` the starts' median). Pooled over a few
+//! neighbours, the misfit of a dense plateau otherwise passes for a texture
+//! of thousands of HU.
 
 use rayon::prelude::*;
 
@@ -52,9 +51,6 @@ const MIN_SAMPLES: f64 = 20.0;
 const MAX_PHI: f64 = 0.95;
 /// Rounds of the mean-removal correction.
 const ROUNDS: usize = 4;
-/// Fewest periods of a texture in a mean trabecular segment: with fewer, an
-/// oscillation cannot be told from a drift.
-const MIN_PERIODS: f64 = 2.0;
 
 /// Sums of lag-0, 1, 2 products of segments' samples, their counts, and
 /// `Σ count_k / L` over the segments (for the mean-removal correction).
@@ -192,8 +188,7 @@ fn yule_walker(g: [f64; 3]) -> Option<Texture> {
 
 /// The texture of trabecular moments `trab` over the noise `noise`, with
 /// its amplitude in the cortex from cortical moments `cortex`; off if its
-/// variance exceeds `max_var` or its segments hold fewer than
-/// [`MIN_PERIODS`] of its periods.
+/// variance exceeds `max_var`.
 fn texture(trab: &Moments, cortex: &Moments, noise: &Noise, max_var: f64) -> Texture {
     let mut est = Texture::OFF;
     for _ in 0..ROUNDS {
@@ -207,9 +202,7 @@ fn texture(trab: &Moments, cortex: &Moments, noise: &Noise, max_var: f64) -> Tex
         }
     }
     let (g0, _) = est.stationary();
-    // the segments' mean length (each segment adds 1 to inv_len[0])
-    let length = trab.count[0] / trab.inv_len[0];
-    if g0 > max_var || est.period(1.0) * MIN_PERIODS > length {
+    if g0 > max_var {
         return Texture::OFF;
     }
     let mut kappa = 0.0;

@@ -30,7 +30,7 @@ $$
 | $\rho_c$ | cortical density, never fitted |
 
 - Periosteal edge at $m - t/2$, endosteal edge at $m + t/2$.
-- Residuals are weighted $\gamma_j = \gamma_0 + (1-\gamma_0)\,|x_j|/\max|x|$
+- Residuals are weighted $\gamma_j = \gamma_0 + (1-\gamma_0)|x_j|/\max|x|$
   ($\gamma_0 = 10$), so edges near the surface are preferred over trabeculae
   (Treece et al. 2010).
 
@@ -77,7 +77,7 @@ is fitted. Each voxel takes the parameters of its closest surface point
 at its depth $d$ with one PSF for the scan:
 
 $$
-I(x) = \hat f(d;\, m, t, \sigma_n, \rho_s, \rho_b),\qquad
+I(x) = \hat f(d; m, t, \sigma_n, \rho_s, \rho_b),\qquad
 \sigma_n^2 = \sigma_{xy}^2(1 - a^2) + \sigma_z^2 a^2
 $$
 
@@ -97,36 +97,40 @@ An alternative data term for the global methods (`profile_model="spectral"`,
 with `regularized` or `multigrid`; extension). [The spectral profile model](spectral.md)
 explains it step by step, with figures. The step model takes the
 trabecular zone as one density with white noise. At HR-pQCT resolution
-trabeculae are resolved and the zone oscillates between bone and marrow,
-which the step can only explain by moving its edges: dense trabeculae under a
-thin subchondral plate are taken as cortex. The spectral model keeps the step
-as the mean and adds the oscillation as a random process:
+trabeculae are resolved and the zone fluctuates between bone and marrow,
+and the scanner's noise is correlated between neighbouring voxels; the step
+can only explain either by moving its edges. The spectral model keeps the
+step as the mean and adds the fluctuations as random processes:
 
 $$
-y(x) = \hat f(x;\, m, t, \sigma, \rho_s, \rho_b) + g(x)\,\varepsilon(x) + \nu(x),
-\qquad g(x) = \kappa\,\Phi\!\left(\frac{x - p}{w}\right) + (1 - \kappa)\,\Phi\!\left(\frac{x - e}{w}\right)
+y(x) = \hat f(x; m, t, \sigma, \rho_s, \rho_b) + g(x)\varepsilon(x) + \nu(x),
+\quad g(x) = \kappa\Phi\left(\frac{x - p}{w}\right) + (1 - \kappa)\Phi\left(\frac{x - e}{w}\right)
 $$
 
 - $\varepsilon$, the texture, is a second-order autoregression along the
   profile, $\varepsilon_j = a_1\varepsilon_{j-1} + a_2\varepsilon_{j-2} + \eta_j$,
-  $\eta_j \sim \mathcal{N}(0, s^2)$: its spectrum is one resonance, with a
-  period (about Tb.Th + Tb.Sp projected on the profile), a regularity (the
-  poles' modulus) and a contrast.
+  $\eta_j \sim \mathcal{N}(0, s^2)$: a resonance (a period and a
+  regularity, the poles' angle and modulus) or a smooth fluctuation, and a
+  contrast. On the HR-pQCT scan of the examples the trabecular fluctuation
+  along the normals is smooth and broadband, and the noise is not an AR(1):
+  the estimate below switches the texture off there, and the model fits
+  with correlated noise only ([the spectral profile model](spectral.md),
+  section 9).
 - $g$ is its amplitude: none in soft tissue, $\kappa \in [0, 1]$ in the
   cortex (its pores, relative to the trabeculae), full beyond the endosteal
   edge; it switches at $p = m - t/2$ and $e = m + t/2$ over the blur's width
   $w$. A porous cortex is no cheaper as trabecular bone than as cortex, and
   the endosteal edge is where the texture grows from $\kappa$ to 1.
 - $\nu$, the scanner noise, is a first-order autoregression
-  ($\nu_j = \varphi\,\nu_{j-1} + \xi_j$, stationary variance $\sigma_n^2$):
+  ($\nu_j = \varphi\nu_{j-1} + \xi_j$, stationary variance $\sigma_n^2$):
   the reconstruction and the sampling correlate neighbouring samples.
 
-The profile is then Gaussian, $y \sim \mathcal{N}(\hat f,\, \Sigma)$, and its
+The profile is then Gaussian, $y \sim \mathcal{N}(\hat f, \Sigma)$, and its
 negative log-likelihood replaces the least squares:
 
 $$
 L_{\mathrm{data}} = \frac{S_\infty}{NM}\sum_i\left[\tfrac12 (y_i - \hat f_i)^\top \Sigma_i^{-1}(y_i - \hat f_i) + \tfrac12\log\frac{\det\Sigma_i}{\det\Sigma_i^\circ}\right],
-\qquad S_\infty = \sigma_n^2\,\frac{1 + \varphi}{1 - \varphi}
+\qquad S_\infty = \sigma_n^2\frac{1 + \varphi}{1 - \varphi}
 $$
 
 - $m$ and $t$ enter twice: through the mean, where the density steps, and
@@ -177,15 +181,11 @@ $$
      not resolved (clinical CT), the trabecular residuals are a slowly varying
      misfit of the plateau. Gated into the cortex, a drift of a few hundred HU
      would explain the cortex away.
-  7. So is a texture no trabecular bone could produce:
-     - a variance above $(\rho_c - \rho_s)^2/4$, the Bhatia–Davis bound for
-       a mixture of marrow (about $\rho_s$) and bone (at most $\rho_c$);
-     - fewer than two periods in a mean trabecular segment, where an
-       oscillation cannot be told from a drift.
-
-     Pooled over a few neighbours, the misfit of a dense subchondral plateau
-     otherwise passes for a texture with a period of several mm and an SD of
-     thousands of HU.
+  7. So is a texture no trabecular bone could produce: a variance above
+     $(\rho_c - \rho_s)^2/4$, the Bhatia–Davis bound for a mixture of marrow
+     (about $\rho_s$) and bone (at most $\rho_c$). Pooled over a few
+     neighbours, the misfit of a dense subchondral plateau otherwise passes
+     for a texture with an SD of thousands of HU.
 
   The spectral fit then starts from the step model's solution.
 
@@ -202,7 +202,7 @@ $$
 ## Curvature penalty
 
 An optional penalty on the curvature of the fitted surfaces
-$S = V + (m \mp t/2)\,n$:
+$S = V + (m \mp t/2)n$:
 
 | `curvature=` | penalises | free |
 |---|---|---|
@@ -229,7 +229,7 @@ Bones of one scan share the estimate (`shared_scanner`).
 ## Segmentation refinement
 
 $$
-v_i \leftarrow v_i + \alpha\,(m_i - t_i/2)\,n_i,\qquad \alpha = 0.5
+v_i \leftarrow v_i + \alpha(m_i - t_i/2)n_i,\qquad \alpha = 0.5
 $$
 
 - Only trusted fits move a node: edge inside the sampled range, parameters

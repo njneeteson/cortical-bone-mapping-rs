@@ -36,7 +36,7 @@ and several of its tools carry over:
 
 - **Kernel interpolation.** SPH carries properties on particles and
   interpolates them with a compact smoothing kernel $W(r, h)$:
-  $A(x) = \sum_j V_j A_j\, W(x - x_j, h)$, with analytic gradients from
+  $A(x) = \sum_j V_j A_j W(x - x_j, h)$, with analytic gradients from
   $\nabla W$. Here the particles would carry the cortical parameters ($m$,
   $t$, the
   densities) and the surface offset, so every band voxel gets its
@@ -44,7 +44,7 @@ and several of its tools carry over:
   triangle's three vertices.
 - **Free surfaces from a colour function.** SPH finds a fluid's free
   surface, its normal and its curvature from a "colour field"
-  $c(x) = \sum_j V_j\, W(x - x_j, h)$ (normal $\hat n = \nabla c / |\nabla c|$,
+  $c(x) = \sum_j V_j W(x - x_j, h)$ (normal $\hat n = \nabla c / |\nabla c|$,
   curvature $-\nabla \cdot \hat n$), as in surface-tension models (Brackbill
   et al. 1992; Morris 2000). Particles placed inside the bone would define
   the bone's surface as a level of $c$:

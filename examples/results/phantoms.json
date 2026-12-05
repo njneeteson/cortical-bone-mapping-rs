@@ -1,7 +1,7 @@
 {
   "provenance": {
-    "source_hash": "367800cf4189d07b",
-    "commit": "7ebdf23",
+    "source_hash": "7b2cf8fecd74884b",
+    "commit": "4de9918",
     "uncommitted_changes": true,
     "version": "0.1.0",
     "date": "2026-12-04",
@@ -67,7 +67,7 @@
     "local": {
       "moves": 5,
       "converged": true,
-      "time_s": 5.813660199986771,
+      "time_s": 5.7977569999638945,
       "nodes": 41320,
       "rho_c": 970.9802856445312,
       "thickness_bias_mm": 0.04668296674247999,
@@ -78,7 +78,7 @@
     "multigrid": {
       "moves": 5,
       "converged": true,
-      "time_s": 9.874238299904391,
+      "time_s": 9.851438399869949,
       "nodes": 42221,
       "rho_c": 970.9802856445312,
       "thickness_bias_mm": 0.011166841054749382,
@@ -89,7 +89,7 @@
     "regularized": {
       "moves": 5,
       "converged": true,
-      "time_s": 18.277041600085795,
+      "time_s": 18.00239500007592,
       "nodes": 41425,
       "rho_c": 970.9802856445312,
       "thickness_bias_mm": 0.013530458140946118,
@@ -100,7 +100,7 @@
     "spectral": {
       "moves": 5,
       "converged": true,
-      "time_s": 29.371102599892765,
+      "time_s": 29.220281900139526,
       "nodes": 41554,
       "rho_c": 970.9802856445312,
       "thickness_bias_mm": -0.010952454630629964,
@@ -121,7 +121,7 @@
     "volumetric": {
       "moves": 4,
       "converged": true,
-      "time_s": 61.76386970002204,
+      "time_s": 60.519066700013354,
       "nodes": 42193,
       "rho_c": 970.9802856445312,
       "thickness_bias_mm": 0.0021944118034248833,
@@ -134,7 +134,7 @@
     "local": {
       "moves": 6,
       "converged": true,
-      "time_s": 12.803887600079179,
+      "time_s": 12.68175380001776,
       "nodes": 71436,
       "rho_c": 947.0514526367188,
       "thickness_bias_mm": 0.04843445745898895,
@@ -145,7 +145,7 @@
     "multigrid": {
       "moves": 5,
       "converged": true,
-      "time_s": 19.47809370001778,
+      "time_s": 19.31407879991457,
       "nodes": 72677,
       "rho_c": 947.0514526367188,
       "thickness_bias_mm": -0.0038912484562740853,
@@ -156,7 +156,7 @@
     "regularized": {
       "moves": 7,
       "converged": true,
-      "time_s": 65.57212759996764,
+      "time_s": 65.44742669980042,
       "nodes": 71389,
       "rho_c": 947.0514526367188,
       "thickness_bias_mm": 0.015621766403178304,
@@ -167,7 +167,7 @@
     "spectral": {
       "moves": 6,
       "converged": true,
-      "time_s": 61.65753469988704,
+      "time_s": 60.84932000003755,
       "nodes": 71426,
       "rho_c": 947.0514526367188,
       "thickness_bias_mm": -0.019715584559874093,
@@ -188,7 +188,7 @@
     "volumetric": {
       "moves": 6,
       "converged": true,
-      "time_s": 238.8428795998916,
+      "time_s": 240.0015072999522,
       "nodes": 72389,
       "rho_c": 947.2306060791016,
       "thickness_bias_mm": -0.004633570719485669,
@@ -201,7 +201,7 @@
     "local": {
       "moves": 2,
       "converged": true,
-      "time_s": 1.1487724999897182,
+      "time_s": 1.1389073999598622,
       "nodes": 29383,
       "rho_c": 1543.3538818359375,
       "thickness_bias_mm": 0.16814181692143132,
@@ -212,7 +212,7 @@
     "multigrid": {
       "moves": 2,
       "converged": true,
-      "time_s": 2.6516867999453098,
+      "time_s": 2.6278416998684406,
       "nodes": 29407,
       "rho_c": 1543.3538818359375,
       "thickness_bias_mm": 0.16402592463548352,
@@ -223,7 +223,7 @@
     "regularized": {
       "moves": 2,
       "converged": true,
-      "time_s": 2.3057368001900613,
+      "time_s": 2.3172872997820377,
       "nodes": 29397,
       "rho_c": 1543.3538818359375,
       "thickness_bias_mm": 0.14951141239247456,
@@ -234,7 +234,7 @@
     "spectral": {
       "moves": 2,
       "converged": true,
-      "time_s": 3.544620200060308,
+      "time_s": 3.584792699897662,
       "nodes": 29489,
       "rho_c": 1543.3538818359375,
       "thickness_bias_mm": 0.17899471134879144,
@@ -255,7 +255,7 @@
     "volumetric": {
       "moves": 2,
       "converged": true,
-      "time_s": 8.09767260006629,
+      "time_s": 8.017031399998814,
       "nodes": 29447,
       "rho_c": 1543.3538818359375,
       "thickness_bias_mm": 0.12561115792631897,

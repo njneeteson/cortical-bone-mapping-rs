@@ -36,9 +36,9 @@ alternates between bone and marrow. Model both the mean and the variance of
 the profile:
 
 $$
-y(x) \sim \mathcal{N}\big(f(x;\, m, t, \rho_s, \rho_c, \rho_b, \sigma),\; v(x)\big),
+y(x) \sim \mathcal{N}\big(f(x; m, t, \rho_s, \rho_c, \rho_b, \sigma), v(x)\big),
 \qquad
-v(x) = \sigma_n^2 + \sigma_{tb}^2\, \Phi\!\left(\frac{x - e}{s}\right),
+v(x) = \sigma_n^2 + \sigma_{tb}^2 \Phi\left(\frac{x - e}{s}\right),
 \qquad e = m + \tfrac{t}{2},
 $$
 
@@ -48,7 +48,7 @@ PSF, $s$ a transition width (the PSF), $e$ the endosteal edge. Fit by maximum
 likelihood:
 
 $$
--\log L = \sum_x \left[ \frac{\big(y(x) - f(x)\big)^2}{2\, v(x)} + \tfrac12 \log v(x) \right].
+-\log L = \sum_x \left[ \frac{\big(y(x) - f(x)\big)^2}{2 v(x)} + \tfrac12 \log v(x) \right].
 $$
 
 The endosteal edge $e$ is then where the variance switches on, which dense
@@ -75,7 +75,7 @@ PSF's transfer function $|H(k)|^2$; the cortex's fluctuations are the noise
 only:
 
 $$
-S(x, k) = \sigma_n^2 + |H(k)|^2\, \sigma_{tb}^2\, P_{tb}(k;\, \mathrm{Tb.Th}, \mathrm{Tb.Sp})\, \mathbf{1}[x > e],
+S(x, k) = \sigma_n^2 + |H(k)|^2 \sigma_{tb}^2 P_{tb}(k; \mathrm{Tb.Th}, \mathrm{Tb.Sp}) \mathbf{1}[x > e],
 $$
 
 $P_{tb}$ from a stationary random two-phase medium with the given thickness
@@ -95,7 +95,7 @@ A cheaper, purely mean-based alternative: let the trabecular density decay
 with depth below the endosteal edge,
 
 $$
-\rho_b(x) = \rho_{b,\infty} + (\rho_{b,0} - \rho_{b,\infty})\, e^{-(x - e)/\lambda},
+\rho_b(x) = \rho_{b,\infty} + (\rho_{b,0} - \rho_{b,\infty}) e^{-(x - e)/\lambda},
 $$
 
 so dense subchondral trabecular bone is explained as trabecular bone near the

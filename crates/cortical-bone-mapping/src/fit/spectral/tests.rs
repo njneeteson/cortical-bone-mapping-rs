@@ -301,23 +301,12 @@ fn estimated(tex: &Texture, seed: u64) -> Texture {
 }
 
 #[test]
-fn no_trabecular_bone_could_make_the_textures_that_are_off() {
+fn a_texture_louder_than_any_trabecular_bone_is_off() {
     // louder than any mixture of marrow and bone: (ρc − ρs)²/4 = 235 225
     let loud = Texture { s2: 60_000.0, ..TEX };
     assert!(loud.stationary().0 > 0.25 * (RHO_C - P[3]).powi(2));
     let t = estimated(&loud, 5);
     assert!(!t.is_on(), "texture {t:?} louder than bone");
-    // a period of 100 samples in trabecular segments of about 110
-    let omega = 2.0 * std::f64::consts::PI / 100.0;
-    let slow = Texture {
-        a1: 2.0 * 0.97 * omega.cos(),
-        a2: -0.97 * 0.97,
-        s2: 5.0,
-        cortex: 0.0,
-    };
-    assert!(slow.stationary().0 < 0.25 * (RHO_C - P[3]).powi(2));
-    let t = estimated(&slow, 6);
-    assert!(!t.is_on(), "texture {t:?} with under two periods per segment");
-    // the bounds leave a trabecular texture on
+    // the bound leaves a trabecular texture on
     assert!(estimated(&TEX, 7).is_on());
 }

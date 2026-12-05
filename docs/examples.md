@@ -50,7 +50,7 @@ blue: too thin).*
 | multigrid | 5 | yes | 10 | +11 | 43 | 7 | 0.980 |
 | regularised | 5 | yes | 18 | +14 | 69 | 10 | 0.966 |
 | spectral | 5 | yes | 29 | −11 | 18 | 4 | 0.990 |
-| volumetric | 4 | yes | 62 | +2 | 27 | 6 | 0.985 |
+| volumetric | 4 | yes | 61 | +2 | 27 | 6 | 0.985 |
 
 ### Distal tibia
 
@@ -68,9 +68,9 @@ Bottom: error, fitted minus true.*
 |---|---:|---|---:|---:|---:|---:|---:|
 | local | 6 | yes | 13 | +48 | 190 | 14 | 0.957 |
 | multigrid | 5 | yes | 19 | −4 | 47 | 8 | 0.984 |
-| regularised | 7 | yes | 66 | +16 | 102 | 13 | 0.969 |
-| spectral | 6 | yes | 62 | −20 | 27 | 7 | 0.990 |
-| volumetric | 6 | yes | 239 | −5 | 35 | 7 | 0.987 |
+| regularised | 7 | yes | 65 | +16 | 102 | 13 | 0.969 |
+| spectral | 6 | yes | 61 | −20 | 27 | 7 | 0.990 |
+| volumetric | 6 | yes | 240 | −5 | 35 | 7 | 0.987 |
 
 ### Proximal femur
 
@@ -110,7 +110,7 @@ crease, where the cortex is not locally flat as the model assumes.*
     phantoms' trabecular wavelength is 1 mm);
   - and a cortical texture 0.33 and 0.38 times the
     trabeculae's (the phantoms' cortices are porous).
-- Its refinements converge (distal radius in 5 moves, 29 s; distal tibia in 6 moves, 62 s), in 1.6 and
+- Its refinements converge (distal radius in 5 moves, 29 s; distal tibia in 6 moves, 61 s), in 1.6 and
   0.9 times the regularised step fit's time.
 - The volumetric model is the most accurate of the step-model methods:
   27–35 µm at HR-pQCT resolution, about 6 times less than the local
@@ -188,15 +188,15 @@ because it made no progress for five fits.
 
 | bone | local | multigrid | regularised | spectral | volumetric |
 |---|---|---|---|---|---|
-| right patella | 14 **not converged** | 13 | 5 | 7 | 5 |
-| left patella | 13 **not converged** | 26 | 5 | 6 | 5 |
+| right patella | 14 **not converged** | 13 | 5 | 5 | 5 |
+| left patella | 13 **not converged** | 26 | 5 | 5 | 5 |
 | right fibula | 13 **not converged** | 16 | 5 | 4 | 4 |
 | left fibula | 13 **not converged** | 8 | 4 | 4 | 4 |
-| right tibia | 13 **not converged** | 11 **not converged** | 6 | 8 | 7 |
-| left tibia | 13 **not converged** | 11 **not converged** | 11 | 19 **not converged** | 9 |
+| right tibia | 13 **not converged** | 11 **not converged** | 6 | 6 | 7 |
+| left tibia | 13 **not converged** | 11 **not converged** | 11 | 8 | 9 |
 | left femur | 14 **not converged** | 16 **not converged** | 11 | 10 | 9 |
 | right femur | 14 **not converged** | 17 **not converged** | 5 | 5 | 5 |
-| run time, all bones | 1.5 min | 8.6 min | 9.9 min | 18.6 min | 12.6 min |
+| run time, all bones | 1.6 min | 9.3 min | 9.3 min | 13.3 min | 12.1 min |
 
 Bone outside the refined surface (cm³): the voxels of each bone's
 thresholded and grown region more than 1 mm outside its refined periosteal
@@ -204,12 +204,12 @@ surface. Part of it is the blurred edge itself.
 
 | bone | local | multigrid | regularised | spectral | volumetric |
 |---|---:|---:|---:|---:|---:|
-| right patella | 2.6 | 1.2 | 1.4 | 1.5 | 1.0 |
-| left patella | 5.4 | 1.3 | 1.2 | 1.2 | 0.8 |
-| right fibula | 1.7 | 0.6 | 0.4 | 0.7 | 0.2 |
+| right patella | 2.6 | 1.2 | 1.4 | 1.0 | 1.0 |
+| left patella | 5.4 | 1.3 | 1.2 | 0.9 | 0.8 |
+| right fibula | 1.7 | 0.6 | 0.4 | 0.2 | 0.2 |
 | left fibula | 1.8 | 0.8 | 0.7 | 0.6 | 0.5 |
-| right tibia | 12.0 | 11.4 | 3.3 | 2.9 | 2.5 |
-| left tibia | 13.3 | 14.4 | 4.8 | 11.6 | 3.5 |
+| right tibia | 12.0 | 11.4 | 3.3 | 2.5 | 2.5 |
+| left tibia | 13.3 | 14.4 | 4.8 | 3.6 | 3.5 |
 | left femur | 8.8 | 6.8 | 3.4 | 2.7 | 2.6 |
 | right femur | 6.7 | 5.6 | 1.9 | 1.6 | 1.6 |
 
@@ -217,12 +217,12 @@ Median fitted cortical thickness, mm (5th–95th percentile):
 
 | bone | local | multigrid | regularised | spectral | volumetric |
 |---|---|---|---|---|---|
-| right patella | 0.86 (0.05–3.46) | 0.93 (0.09–3.46) | 1.07 (0.29–3.13) | 0.89 (0.43–1.99) | 0.84 (0.12–2.82) |
-| left patella | 0.86 (0.05–3.55) | 0.85 (0.10–3.43) | 1.04 (0.23–2.94) | 0.80 (0.39–1.69) | 0.78 (0.10–2.47) |
-| right fibula | 0.84 (0.05–2.86) | 0.97 (0.25–2.85) | 0.87 (0.31–2.75) | 0.80 (0.44–2.68) | 0.79 (0.26–2.74) |
+| right patella | 0.86 (0.05–3.46) | 0.93 (0.09–3.46) | 1.07 (0.29–3.13) | 0.84 (0.15–3.31) | 0.84 (0.12–2.82) |
+| left patella | 0.86 (0.05–3.55) | 0.85 (0.10–3.43) | 1.04 (0.23–2.94) | 0.84 (0.15–3.04) | 0.78 (0.10–2.47) |
+| right fibula | 0.84 (0.05–2.86) | 0.97 (0.25–2.85) | 0.87 (0.31–2.75) | 0.76 (0.25–2.77) | 0.79 (0.26–2.74) |
 | left fibula | 0.84 (0.07–2.96) | 1.02 (0.21–3.05) | 0.95 (0.29–3.06) | 0.88 (0.32–3.03) | 0.87 (0.24–2.88) |
-| right tibia | 0.67 (0.05–3.31) | 0.85 (0.07–3.42) | 0.91 (0.15–3.19) | 0.64 (0.19–3.04) | 0.74 (0.13–3.15) |
-| left tibia | 0.72 (0.05–3.29) | 0.86 (0.09–3.30) | 1.01 (0.16–3.22) | 0.59 (0.18–3.22) | 0.80 (0.16–3.17) |
+| right tibia | 0.67 (0.05–3.31) | 0.85 (0.07–3.42) | 0.91 (0.15–3.19) | 0.70 (0.13–3.06) | 0.74 (0.13–3.15) |
+| left tibia | 0.72 (0.05–3.29) | 0.86 (0.09–3.30) | 1.01 (0.16–3.22) | 0.75 (0.15–3.15) | 0.80 (0.16–3.17) |
 | left femur | 0.53 (0.05–2.29) | 0.61 (0.10–2.32) | 0.61 (0.20–2.32) | 0.49 (0.18–2.21) | 0.54 (0.17–2.30) |
 | right femur | 0.51 (0.05–2.51) | 0.56 (0.10–2.53) | 0.55 (0.22–2.61) | 0.45 (0.18–2.44) | 0.51 (0.19–2.60) |
 

@@ -1,6 +1,6 @@
 # A spectral texture model of the profile
 
-*Implemented (2026-12-04) as the spectral profile model of the global 1D
+Implemented (2026-12-04) as the spectral profile model of the global 1D
 methods, `profile_model="spectral"` (`crates/cortical-bone-mapping/src/fit/spectral/`;
 docs: Method, "Spectral profile model"). As built:
 - the oscillation is an AR(2) with the blur folded in (no PSF lags in the
@@ -18,7 +18,7 @@ Still open: per-node texture as fitted fields (optimised jointly), and the 3D
 (volumetric) version below. Recorded 2026-12-03. Figures from
 `spectral_texture_profile.py` on an XtremeCT II proximal tibia (TRIKNEE,
 participant 22, right tibia, scan 1; used with the participant's
-permission, not in the repository).*
+permission, not in the repository).
 
 ## The idea
 
@@ -37,15 +37,15 @@ The density along a profile is a mean and a random fluctuation, blurred by
 the scanner and observed with noise:
 
 $$
-\rho(x) = \mu(x;\, m, t, \rho_s, \rho_c, \rho_b) + \varepsilon(x),
+\rho(x) = \mu(x; m, t, \rho_s, \rho_c, \rho_b) + \varepsilon(x),
 \qquad y = h * \rho + n .
 $$
 
 The mean $\mu$ is the usual step: $\rho_s$ outside, $\rho_c$ on
-$[m - t/2,\; m + t/2]$, $\rho_b$ beyond (the trabecular zone's average,
+$[m - t/2, m + t/2]$, $\rho_b$ beyond (the trabecular zone's average,
 related to BV/TV). The fluctuation $\varepsilon$ is zero in soft tissue and
 cortex and, in the trabecular zone, a random oscillation with power spectrum
-$S(f)$. The profile is then Gaussian, $y \sim \mathcal{N}(H\mu,\, \Sigma)$,
+$S(f)$. The profile is then Gaussian, $y \sim \mathcal{N}(H\mu, \Sigma)$,
 with
 
 $$

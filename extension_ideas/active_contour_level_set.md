@@ -14,7 +14,7 @@ The same problem can be posed as a level-set active contour: the periosteal
 surface $\Gamma$ is the zero level of $\varphi$, evolving as
 
 $$
-\frac{\partial \varphi}{\partial \tau} + F\, |\nabla \varphi| = 0
+\frac{\partial \varphi}{\partial \tau} + F |\nabla \varphi| = 0
 $$
 
 with a normal speed $F$ derived from the cortical bone mapping model, so that
@@ -22,7 +22,7 @@ the surface flows down the model's misfit. Two forms:
 
 - **The shape derivative of the volumetric model's cost.** With the band's
   voxels assigned to the surface by closest point, the cost is
-  $E(\Gamma, \theta) = \tfrac12 \sum_x w(x)\, \big(I(x) - f(d_\Gamma(x); \theta)\big)^2$
+  $E(\Gamma, \theta) = \tfrac12 \sum_x w(x) \big(I(x) - f(d_\Gamma(x); \theta)\big)^2$
   plus the penalties, $d_\Gamma$ the signed distance to $\Gamma$ and
   $\theta$ the fields ($t$, densities, PSF). For fixed $\theta$, the speed
   $F = -\delta E / \delta \Gamma$ at a surface point is the derivative of the
