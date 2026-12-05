@@ -1,10 +1,10 @@
 {
   "provenance": {
-    "source_hash": "33ef45cd7ca22197",
-    "commit": "584a332",
+    "source_hash": "6fe05b4c78efdbbe",
+    "commit": "152c879",
     "uncommitted_changes": true,
     "version": "0.1.0",
-    "date": "2026-11-27",
+    "date": "2026-12-04",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
     "inputs": {
       "voxel": 0.0607,
@@ -21,7 +21,14 @@
         "reliability": false
       },
       "methods": {
-        "regularized": {}
+        "regularized": {},
+        "spectral": {
+          "profile_model": "spectral"
+        },
+        "spectral-node": {
+          "profile_model": "spectral",
+          "spectral_texture": "node"
+        }
       },
       "refine": {
         "refine_iterations": 15
@@ -46,12 +53,12 @@
     217
   ],
   "region_voxels": 64742943,
-  "start_s": 116.5,
+  "start_s": 106.2,
   "start_dice_bone": 0.9872484601939925,
   "ref_ct_th_mm": 0.7989867925643921,
   "methods": {
     "regularized": {
-      "time_s": 909.6,
+      "time_s": 897.8,
       "moves": 15,
       "converged": false,
       "nodes": 182354,
@@ -60,6 +67,48 @@
       "dice_cortex": 0.3600874526432307,
       "dice_trabecular": 0.8979117329961556,
       "ct_th_mm": 2.2057764530181885
+    },
+    "spectral": {
+      "time_s": 965.7,
+      "moves": 15,
+      "converged": false,
+      "nodes": 187790,
+      "rho_c": 754.1345825195312,
+      "dice_bone": 0.9913965715042069,
+      "dice_cortex": 0.6260752980687107,
+      "dice_trabecular": 0.9816728418323581,
+      "ct_th_mm": 0.43804100155830383,
+      "spectral": {
+        "per_node": false,
+        "noise_sd": 118.24927267018573,
+        "noise_correlation": 0.95,
+        "texture_fraction": 0.0,
+        "texture_period": NaN,
+        "texture_regularity": NaN,
+        "texture_sd": NaN,
+        "texture_cortex": NaN
+      }
+    },
+    "spectral-node": {
+      "time_s": 969.5,
+      "moves": 15,
+      "converged": false,
+      "nodes": 187790,
+      "rho_c": 754.1345825195312,
+      "dice_bone": 0.9913966060969319,
+      "dice_cortex": 0.6260757031032264,
+      "dice_trabecular": 0.9816729453120375,
+      "ct_th_mm": 0.438039630651474,
+      "spectral": {
+        "per_node": true,
+        "noise_sd": 118.24713335419915,
+        "noise_correlation": 0.95,
+        "texture_fraction": 0.0004366579690079344,
+        "texture_period": 1.7033350649905816,
+        "texture_regularity": 0.9824967990154203,
+        "texture_sd": 141.5120682383391,
+        "texture_cortex": 0.0
+      }
     }
   }
 }

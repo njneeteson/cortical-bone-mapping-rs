@@ -29,14 +29,21 @@
 //!
 //! Per scan, the sums are pooled over all nodes; per node, over its
 //! neighbours within `3σ_pool` with Gaussian weights. A texture whose
-//! autocovariance is not that of a stationary AR(2) with positive innovation
-//! variance (no texture above the noise, too few samples) is off.
+//! autocovariance is not that of a stationary AR(2) resonance (complex
+//! poles) with positive innovation variance (no texture above the noise, a
+//! smooth drift rather than an oscillation, too few samples) is off. So is
+//! one that no trabecular bone could produce: a variance above
+//! `(ρc − ρs)²/4` (the Bhatia–Davis bound for a mixture of marrow, about
+//! `ρs`, and bone, at most `ρc`; `ρs` the starts' median), or fewer than two
+//! periods in a mean trabecular segment (then an oscillation cannot be told
+//! from a drift: pooled over a few neighbours, the misfit of a dense plateau
+//! passes for a texture of a several-mm period and thousands of HU).
 
 use rayon::prelude::*;
 
 use super::{Noise, SpectralModel, Texture};
 use crate::fit::profiles::Profiles;
-use crate::model::{eval, Params, M, SIGMA, T};
+use crate::model::{eval, Params, M, RHO_S, SIGMA, T};
 use crate::operators::Neighbours;
 
 /// Fewest lag-0 products for an estimate.
@@ -45,6 +52,9 @@ const MIN_SAMPLES: f64 = 20.0;
 const MAX_PHI: f64 = 0.95;
 /// Rounds of the mean-removal correction.
 const ROUNDS: usize = 4;
+/// Fewest periods of a texture in a mean trabecular segment: with fewer, an
+/// oscillation cannot be told from a drift.
+const MIN_PERIODS: f64 = 2.0;
 
 /// Sums of lag-0, 1, 2 products of segments' samples, their counts, and
 /// `Σ count_k / L` over the segments (for the mean-removal correction).
@@ -154,8 +164,14 @@ fn noise(m: &Moments) -> Option<Noise> {
     est
 }
 
-/// The AR(2) of autocovariances `g` (`None` if not a stationary AR(2) with
-/// positive innovation variance).
+/// The AR(2) of autocovariances `g` (`None` if not a stationary resonance
+/// with positive innovation variance).
+///
+/// A texture is an oscillation, so its poles are complex (`a₁² + 4a₂ < 0`).
+/// Real poles are a smooth drift, not a texture: where the trabeculae are
+/// not resolved (clinical CT) the trabecular residuals are a slowly varying
+/// misfit of the plateau, and a near-unit-root drift of a few hundred HU
+/// gated into the cortex would explain the cortex away.
 fn yule_walker(g: [f64; 3]) -> Option<Texture> {
     let det = g[0] * g[0] - g[1] * g[1];
     if !(g[0] > 0.0 && det > 0.0) {
@@ -165,7 +181,8 @@ fn yule_walker(g: [f64; 3]) -> Option<Texture> {
     let a2 = (g[0] * g[2] - g[1] * g[1]) / det;
     let s2 = g[0] - a1 * g[1] - a2 * g[2];
     let stationary = a2 > -1.0 && a2 + a1 < 1.0 && a2 - a1 < 1.0;
-    (stationary && s2 > 0.0).then_some(Texture {
+    let resonant = a1 * a1 + 4.0 * a2 < 0.0;
+    (stationary && resonant && s2 > 0.0).then_some(Texture {
         a1,
         a2,
         s2,
@@ -174,8 +191,10 @@ fn yule_walker(g: [f64; 3]) -> Option<Texture> {
 }
 
 /// The texture of trabecular moments `trab` over the noise `noise`, with
-/// its amplitude in the cortex from cortical moments `cortex`.
-fn texture(trab: &Moments, cortex: &Moments, noise: &Noise) -> Texture {
+/// its amplitude in the cortex from cortical moments `cortex`; off if its
+/// variance exceeds `max_var` or its segments hold fewer than
+/// [`MIN_PERIODS`] of its periods.
+fn texture(trab: &Moments, cortex: &Moments, noise: &Noise, max_var: f64) -> Texture {
     let mut est = Texture::OFF;
     for _ in 0..ROUNDS {
         let Some(g) = trab.acov(noise.long_run() + est.long_run()) else {
@@ -188,6 +207,11 @@ fn texture(trab: &Moments, cortex: &Moments, noise: &Noise) -> Texture {
         }
     }
     let (g0, _) = est.stationary();
+    // the segments' mean length (each segment adds 1 to inv_len[0])
+    let length = trab.count[0] / trab.inv_len[0];
+    if g0 > max_var || est.period(1.0) * MIN_PERIODS > length {
+        return Texture::OFF;
+    }
     let mut kappa = 0.0;
     for _ in 0..ROUNDS {
         let long_run = noise.long_run() + kappa * kappa * est.long_run();
@@ -229,8 +253,17 @@ pub(crate) fn estimate(
         log::warn!("spectral model: too little soft tissue to measure the noise; white noise of variance {var:.3e}");
         Noise { var, phi: 0.0 }
     });
+    // Bhatia–Davis: a mixture of marrow (about ρs) and bone (at most ρc)
+    // varies by at most a quarter of the squared range
+    let mut contrast: Vec<f64> = starts.iter().map(|p| rho_c - p[RHO_S]).collect();
+    let mid = contrast.len() / 2;
+    let max_var = if contrast.is_empty() {
+        f64::INFINITY
+    } else {
+        0.25 * contrast.select_nth_unstable_by(mid, f64::total_cmp).1.powi(2)
+    };
     let textures = match pool {
-        None => vec![texture(&trab, &cort, &noise)],
+        None => vec![texture(&trab, &cort, &noise, max_var)],
         Some((near, sigma)) => {
             let inv = 1.0 / (2.0 * sigma * sigma);
             (0..n)
@@ -245,7 +278,7 @@ pub(crate) fn estimate(
                             c.add(&moments[k as usize][1], wk);
                             t.add(&moments[k as usize][2], wk);
                         }
-                        texture(&t, &c, &noise)
+                        texture(&t, &c, &noise, max_var)
                     },
                 )
                 .collect()

@@ -186,45 +186,45 @@ each knee from the front and the back, on one colour scale (0–3 mm).*
 Moves until convergence; **not converged** means the refinement stopped
 because it made no progress for five fits.
 
-| bone | local | multigrid | regularised | volumetric |
-|---|---|---|---|---|
-| right femur | 14 **not converged** | 19 **not converged** | 5 | 5 |
-| right tibia | 13 **not converged** | 11 **not converged** | 6 | 7 |
-| right patella | 14 **not converged** | 19 **not converged** | 5 | 5 |
-| right fibula | 13 **not converged** | 16 | 5 | 4 |
-| left femur | 14 **not converged** | 17 **not converged** | 11 | 9 |
-| left tibia | 14 **not converged** | 12 **not converged** | 11 | 10 |
-| left patella | 13 **not converged** | 13 **not converged** | 5 | 5 |
-| left fibula | 13 **not converged** | 5 | 4 | 4 |
-| run time, all bones | 1.6 min | 7.7 min | 9.1 min | 12.5 min |
+| bone | local | multigrid | regularised | spectral | volumetric |
+|---|---|---|---|---|---|
+| right patella | 14 **not converged** | 13 | 5 | 7 | 5 |
+| left patella | 13 **not converged** | 26 | 5 | 6 | 5 |
+| right fibula | 13 **not converged** | 16 | 5 | 4 | 4 |
+| left fibula | 13 **not converged** | 8 | 4 | 4 | 4 |
+| right tibia | 13 **not converged** | 11 **not converged** | 6 | 8 | 7 |
+| left tibia | 13 **not converged** | 11 **not converged** | 11 | 19 **not converged** | 9 |
+| left femur | 14 **not converged** | 16 **not converged** | 11 | 10 | 9 |
+| right femur | 14 **not converged** | 17 **not converged** | 5 | 5 | 5 |
+| run time, all bones | 1.5 min | 8.6 min | 9.9 min | 18.6 min | 12.6 min |
 
 Bone outside the refined surface (cm³): the voxels of each bone's
 thresholded and grown region more than 1 mm outside its refined periosteal
 surface. Part of it is the blurred edge itself.
 
-| bone | local | multigrid | regularised | volumetric |
-|---|---:|---:|---:|---:|
-| right femur | 4.8 | 4.3 | 1.9 | 1.6 |
-| right tibia | 9.3 | 5.7 | 3.3 | 2.5 |
-| right patella | 2.2 | 1.4 | 1.4 | 1.0 |
-| right fibula | 1.6 | 0.6 | 0.5 | 0.2 |
-| left femur | 7.1 | 4.4 | 3.4 | 2.6 |
-| left tibia | 9.8 | 7.5 | 4.8 | 3.5 |
-| left patella | 3.3 | 1.2 | 1.2 | 0.8 |
-| left fibula | 1.6 | 0.7 | 0.7 | 0.5 |
+| bone | local | multigrid | regularised | spectral | volumetric |
+|---|---:|---:|---:|---:|---:|
+| right patella | 2.6 | 1.2 | 1.4 | 1.5 | 1.0 |
+| left patella | 5.4 | 1.3 | 1.2 | 1.2 | 0.8 |
+| right fibula | 1.7 | 0.6 | 0.4 | 0.7 | 0.2 |
+| left fibula | 1.8 | 0.8 | 0.7 | 0.6 | 0.5 |
+| right tibia | 12.0 | 11.4 | 3.3 | 2.9 | 2.5 |
+| left tibia | 13.3 | 14.4 | 4.8 | 11.6 | 3.5 |
+| left femur | 8.8 | 6.8 | 3.4 | 2.7 | 2.6 |
+| right femur | 6.7 | 5.6 | 1.9 | 1.6 | 1.6 |
 
 Median fitted cortical thickness, mm (5th–95th percentile):
 
-| bone | local | multigrid | regularised | volumetric |
-|---|---|---|---|---|
-| right femur | 0.54 (0.05–2.54) | 0.55 (0.11–2.54) | 0.55 (0.22–2.61) | 0.51 (0.19–2.60) |
-| right tibia | 0.70 (0.05–3.33) | 0.86 (0.09–3.44) | 0.90 (0.15–3.19) | 0.74 (0.13–3.15) |
-| right patella | 0.88 (0.05–3.40) | 0.96 (0.10–3.45) | 1.07 (0.29–3.13) | 0.85 (0.12–2.81) |
-| right fibula | 0.83 (0.05–2.86) | 0.97 (0.24–2.85) | 0.87 (0.31–2.75) | 0.79 (0.26–2.74) |
-| left femur | 0.56 (0.05–2.31) | 0.63 (0.10–2.33) | 0.61 (0.20–2.32) | 0.54 (0.17–2.30) |
-| left tibia | 0.80 (0.05–3.32) | 0.86 (0.10–3.31) | 1.01 (0.16–3.22) | 0.79 (0.16–3.17) |
-| left patella | 0.91 (0.05–3.38) | 0.85 (0.10–3.43) | 1.04 (0.23–2.94) | 0.78 (0.10–2.46) |
-| left fibula | 0.83 (0.05–2.96) | 1.02 (0.21–3.04) | 0.95 (0.29–3.06) | 0.87 (0.24–2.88) |
+| bone | local | multigrid | regularised | spectral | volumetric |
+|---|---|---|---|---|---|
+| right patella | 0.86 (0.05–3.46) | 0.93 (0.09–3.46) | 1.07 (0.29–3.13) | 0.89 (0.43–1.99) | 0.84 (0.12–2.82) |
+| left patella | 0.86 (0.05–3.55) | 0.85 (0.10–3.43) | 1.04 (0.23–2.94) | 0.80 (0.39–1.69) | 0.78 (0.10–2.47) |
+| right fibula | 0.84 (0.05–2.86) | 0.97 (0.25–2.85) | 0.87 (0.31–2.75) | 0.80 (0.44–2.68) | 0.79 (0.26–2.74) |
+| left fibula | 0.84 (0.07–2.96) | 1.02 (0.21–3.05) | 0.95 (0.29–3.06) | 0.88 (0.32–3.03) | 0.87 (0.24–2.88) |
+| right tibia | 0.67 (0.05–3.31) | 0.85 (0.07–3.42) | 0.91 (0.15–3.19) | 0.64 (0.19–3.04) | 0.74 (0.13–3.15) |
+| left tibia | 0.72 (0.05–3.29) | 0.86 (0.09–3.30) | 1.01 (0.16–3.22) | 0.59 (0.18–3.22) | 0.80 (0.16–3.17) |
+| left femur | 0.53 (0.05–2.29) | 0.61 (0.10–2.32) | 0.61 (0.20–2.32) | 0.49 (0.18–2.21) | 0.54 (0.17–2.30) |
+| right femur | 0.51 (0.05–2.51) | 0.56 (0.10–2.53) | 0.55 (0.22–2.61) | 0.45 (0.18–2.44) | 0.51 (0.19–2.60) |
 
 ### Takeaways
 

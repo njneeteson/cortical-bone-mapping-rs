@@ -260,4 +260,64 @@ fn estimation_recovers_the_noise_and_the_texture() {
         !t.is_on() || t.stationary().0 < 0.05 * NOISE.var,
         "texture {t:?} from noise alone"
     );
+    // a smooth drift (real poles 0.96 and 0.54) is not a texture: off
+    let drift = Texture {
+        a1: 1.5,
+        a2: -0.52,
+        s2: 400.0,
+        cortex: 1.0,
+    };
+    let mut values = Vec::with_capacity(n * x.len());
+    for _ in 0..n {
+        values.extend(sample(&x, &drift, &NOISE, &mut rng));
+    }
+    let drifting = Profiles {
+        n,
+        m: x.len(),
+        values,
+        used: None,
+    };
+    let t = estimate(&drifting, &x, &w, &starts, RHO_C, None, 0.15).textures[0];
+    assert!(!t.is_on(), "texture {t:?} from a drift");
+}
+
+/// The texture estimated from `n` synthetic profiles with texture `tex`.
+fn estimated(tex: &Texture, seed: u64) -> Texture {
+    let x = positions(170, 0.06);
+    let n = 4000;
+    let mut rng = Rng::new(seed);
+    let mut values = Vec::with_capacity(n * x.len());
+    for _ in 0..n {
+        values.extend(sample(&x, tex, &NOISE, &mut rng));
+    }
+    let profiles = Profiles {
+        n,
+        m: x.len(),
+        values,
+        used: None,
+    };
+    let w = vec![1.0; x.len()];
+    estimate(&profiles, &x, &w, &vec![P; n], RHO_C, None, 0.15).textures[0]
+}
+
+#[test]
+fn no_trabecular_bone_could_make_the_textures_that_are_off() {
+    // louder than any mixture of marrow and bone: (ρc − ρs)²/4 = 235 225
+    let loud = Texture { s2: 60_000.0, ..TEX };
+    assert!(loud.stationary().0 > 0.25 * (RHO_C - P[3]).powi(2));
+    let t = estimated(&loud, 5);
+    assert!(!t.is_on(), "texture {t:?} louder than bone");
+    // a period of 100 samples in trabecular segments of about 110
+    let omega = 2.0 * std::f64::consts::PI / 100.0;
+    let slow = Texture {
+        a1: 2.0 * 0.97 * omega.cos(),
+        a2: -0.97 * 0.97,
+        s2: 5.0,
+        cortex: 0.0,
+    };
+    assert!(slow.stationary().0 < 0.25 * (RHO_C - P[3]).powi(2));
+    let t = estimated(&slow, 6);
+    assert!(!t.is_on(), "texture {t:?} with under two periods per segment");
+    // the bounds leave a trabecular texture on
+    assert!(estimated(&TEX, 7).is_on());
 }

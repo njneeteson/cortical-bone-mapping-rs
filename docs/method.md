@@ -94,7 +94,8 @@ $$
 ## Spectral profile model
 
 An alternative data term for the global methods (`profile_model="spectral"`,
-with `regularized` or `multigrid`; extension). The step model takes the
+with `regularized` or `multigrid`; extension). [The spectral profile model](spectral.md)
+explains it step by step, with figures. The step model takes the
 trabecular zone as one density with white noise. At HR-pQCT resolution
 trabeculae are resolved and the zone oscillates between bone and marrow,
 which the step can only explain by moving its edges: dense trabeculae under a
@@ -170,7 +171,21 @@ $$
      texture's.
   5. Each segment's mean is removed and the bias this causes (about $S/L$
      for a segment of $L$ samples) is corrected.
-  6. A texture without a stationary AR(2) above the noise is off.
+  6. A texture without a stationary AR(2) above the noise is off, and so is
+     one with real poles ($a_1^2 + 4a_2 \ge 0$). A texture is an
+     oscillation; real poles are a smooth drift. Where the trabeculae are
+     not resolved (clinical CT), the trabecular residuals are a slowly varying
+     misfit of the plateau. Gated into the cortex, a drift of a few hundred HU
+     would explain the cortex away.
+  7. So is a texture no trabecular bone could produce:
+     - a variance above $(\rho_c - \rho_s)^2/4$, the Bhatia–Davis bound for
+       a mixture of marrow (about $\rho_s$) and bone (at most $\rho_c$);
+     - fewer than two periods in a mean trabecular segment, where an
+       oscillation cannot be told from a drift.
+
+     Pooled over a few neighbours, the misfit of a dense subchondral plateau
+     otherwise passes for a texture with a period of several mm and an SD of
+     thousands of HU.
 
   The spectral fit then starts from the step model's solution.
 

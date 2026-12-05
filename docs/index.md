@@ -76,6 +76,7 @@ benchmarks
 :caption: Reference
 
 method
+spectral
 architecture
 api
 ```

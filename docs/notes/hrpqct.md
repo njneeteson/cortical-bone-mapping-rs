@@ -70,6 +70,53 @@ what was decided, and why.
     no step pre-fit. The pre-fit, when there is one, does not count in the
     fit's solver status (only its time).
   - **Result:** converged in 6 moves and 66 s; thickness RMSE 27 µm.
+- **Found, clinical knee CT.** The first full run of the knee example fitted
+  a "texture" on five of the eight bones with real poles (no period,
+  largest pole 0.97–0.99, SD 190–570 HU) and $\kappa = 1$ on both tibiae.
+  Trabeculae are not resolved at clinical resolution, so this was a slow
+  drift of the plateau's misfit, not an oscillation. With it the left tibia
+  did not converge (19 moves) and left 11.6 cm³ of bone outside, against
+  4.8 cm³ for the step model. The texture also halved thicknesses
+  (tibia median 0.59 mm against 1.01 mm).
+  - **Decided:** a texture must be a resonance (complex poles,
+    $a_1^2 + 4a_2 < 0$), or it is off. That is the model's definition of a
+    texture, and does not depend on the scan. The phantoms' and TR_1's
+    textures (periods 0.9–1 mm) are unchanged.
+- **Found, HR-pQCT (TR_1).** The texture is off on every move of the
+  periarticular refinement: the soft tissue's AR(1) noise saturates at
+  $\varphi = 0.95$ (SD 118), and the trabecular autocovariance less that
+  noise's is not a stationary AR(2). The spectral fit there is the step
+  model with correlated noise. The extension note's spectra show why: the
+  reconstruction's noise falls by about 2.5 decades from 1 to 8 cycles/mm,
+  a shape an AR(1) cannot follow. It takes the low frequencies, where the
+  texture's power is, as noise. The soft-tissue segment near a joint also
+  holds cartilage and the other bone.
+  - With the texture per node, the first run collapsed: bone Dice 0.63,
+    Ct.Th 4.8 mm. Pooled over a few neighbours, the plateau's misfit gave
+    "textures" on 4–26% of nodes with periods of 2–6.5 mm and SDs of
+    500–11 600 HU (at $\rho_c = 754$). They explained the bone away, and the
+    noise estimate grew from move to move (SD 113 → 187).
+    **Decided:** two bounds that hold for any trabecular bone. The texture's
+    variance is at most $(\rho_c - \rho_s)^2/4$ (Bhatia–Davis, for a mixture
+    of marrow and bone), and a mean trabecular segment holds at least two of
+    its periods (otherwise it cannot be told from a drift).
+  - **Next:** a noise model that can follow a reconstruction kernel (an AR(2)
+    or ARMA noise, or the kernel's shape measured per scan); then check that
+    the texture's resonance is found on HR-pQCT. This is accuracy work, after
+    the numerics.
+- **Found, writing the explanation (`docs/spectral.md`).** On a synthetic
+  section (`examples/spectral_illustrations.py`: thresholded band-pass
+  trabeculae, BV/TV 0.2, PSF 0.08 mm, one sample per 61 µm voxel),
+  Yule–Walker on lags 0–2 gives a near-undamped resonance ($r$ 0.993–0.996,
+  and over 1 for a smoother texture: off). Three lags span 0.12 mm of a 1 mm
+  period: they see the autocovariance's PSF-smoothed curvature near zero
+  lag, not its decay. The fitted AR(2) rings far longer than the measured
+  texture, and the innovations keep a lag-one correlation of 0.55. The
+  phantoms ($r$ 0.80–0.83) and TR_1's segments (0.75–0.80) are not this
+  smooth.
+  - **Next** (with the noise model, accuracy work): fit the AR(2) over about
+    one period of lags (a Whittle fit of the spectrum, or least squares on
+    the autocovariances), or model the texture through the PSF.
 - **Benchmark cylinders** (134 112 nodes, white noise and no trabecular
   texture; before the two changes above): 11.8 s and 789 MB against 5.3 s and 789 MB for the regularised
   fit with 500 neighbours; thickness RMSE 8.4 µm against 14.3 µm (on this

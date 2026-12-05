@@ -1,16 +1,16 @@
 {
   "provenance": {
-    "source_hash": "d4ddfa097802915c",
-    "commit": "63b8e90",
+    "source_hash": "286a58d3c9207bc5",
+    "commit": "152c879",
     "uncommitted_changes": false,
     "version": "0.1.0",
-    "date": "2026-11-25",
+    "date": "2026-12-04",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
     "inputs": {
       "dicom": "MOJO_0281",
       "automatic": "61e2ff199d9c7fdf",
       "corrected": "bf03282f34678727",
-      "knee_results": "07880440095dd724",
+      "knee_results": "4262650467767df4",
       "method": "volumetric",
       "refine": {
         "refine_iterations": 150
@@ -23,29 +23,29 @@
       "erased_cm3": 0.0,
       "moves": 6,
       "converged": true,
-      "time_s": 116.48541309998836,
-      "painted_kept_cm3": 0.8706042720857083,
-      "surface_nodes_in_edit": 3011,
+      "time_s": 118.24071939988062,
+      "painted_kept_cm3": 0.8573852579331771,
+      "surface_nodes_in_edit": 2999,
       "outside_automatic_median_mm": 0.9020163262829559,
       "outside_automatic_p95_mm": 3.9023460000000005,
-      "thickness_median_mm": 0.5358559462111674,
+      "thickness_median_mm": 0.5359456407956346,
       "change_0_to_1_mm_from_edit": {
-        "nodes": 3011,
-        "median_mm": 0.6809925434694041,
-        "p95_mm": 3.767155549521842,
-        "max_mm": 4.582710208812079
+        "nodes": 2999,
+        "median_mm": 0.6533091119150857,
+        "p95_mm": 3.727864445691754,
+        "max_mm": 4.534910567724975
       },
       "change_1_to_5_mm_from_edit": {
-        "nodes": 1922,
-        "median_mm": 0.11591198764414512,
-        "p95_mm": 0.3732920785153395,
-        "max_mm": 0.6255859368905621
+        "nodes": 1921,
+        "median_mm": 0.11749671814598628,
+        "p95_mm": 0.38186869104267995,
+        "max_mm": 0.6274748592474962
       },
       "change_5_to_inf_mm_from_edit": {
-        "nodes": 74911,
-        "median_mm": 0.017922934689693193,
-        "p95_mm": 0.1132832216578213,
-        "max_mm": 0.7365551758195379
+        "nodes": 74915,
+        "median_mm": 0.01799980155323111,
+        "p95_mm": 0.1146929301685618,
+        "max_mm": 0.6387793968486568
       }
     }
   }
