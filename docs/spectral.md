@@ -547,7 +547,7 @@ to be a resonance, refinement from a hull, thickness RMSE against the truth:
 | distal radius (texture: period 0.95 mm, $r$ 0.83, $\kappa$ 0.33) | 69 µm | **18 µm** | 27 µm |
 | distal tibia (period 0.93 mm, $r$ 0.80, $\kappa$ 0.38) | 102 µm | **27 µm** | 35 µm |
 | proximal femur (clinical resolution: texture off) | 167 µm | 192 µm | **138 µm** |
-| run time, radius / tibia | 18 / 66 s | 29 / 62 s | 62 / 239 s |
+| run time, radius / tibia | 18 / 65 s | 29 / 61 s | 61 / 240 s |
 
 The phantoms show what the texture can do when it is found: a quarter of the
 step model's error, better than the volumetric model at a quarter of its

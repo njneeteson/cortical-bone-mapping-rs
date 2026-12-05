@@ -196,7 +196,7 @@ because it made no progress for five fits.
 | left tibia | 13 **not converged** | 11 **not converged** | 11 | 8 | 9 |
 | left femur | 14 **not converged** | 16 **not converged** | 11 | 10 | 9 |
 | right femur | 14 **not converged** | 17 **not converged** | 5 | 5 | 5 |
-| run time, all bones | 1.6 min | 9.3 min | 9.3 min | 13.3 min | 12.1 min |
+| run time, all bones | 1.6 min | 9.4 min | 10.3 min | 14.3 min | 12.6 min |
 
 Bone outside the refined surface (cm³): the voxels of each bone's
 thresholded and grown region more than 1 mm outside its refined periosteal
@@ -228,12 +228,21 @@ Median fitted cortical thickness, mm (5th–95th percentile):
 
 ### Takeaways
 
-- Only the regularised and volumetric fits refine clinical CT: they converge
-  on all eight bones, the local fit on none and multigrid on two.
+- The regularised, spectral and volumetric fits refine clinical CT: they
+  converge on all eight bones, the local fit on none and multigrid on four
+  (the patellae and fibulae).
 - With the local fit the surface drifts into the bone where profiles have no
-  clear edge, leaving up to 10 cm³ of bone outside a tibia.
+  clear edge, leaving up to 13 cm³ of bone outside a tibia.
 - The volumetric model leaves the least bone outside on every bone,
-  0.2–3.5 cm³ against 0.5–4.8 cm³ for the regularised fit.
+  0.2–3.5 cm³ against 0.4–4.8 cm³ for the regularised fit. The spectral
+  model is within 0.1 cm³ of it on every bone (0.2–3.6 cm³), in 14 min for
+  all eight against 13 min.
+- At 0.65 mm the trabeculae are not resolved, and the spectral model finds
+  no texture on any bone: it is the regularised fit with correlated noise
+  (the noise's SD 52–126 HU) and without the near-surface weights. Its
+  cortices are thinner than the regularised step model's and close to the
+  volumetric model's (tibia medians 0.70–0.75 mm, against 0.91–1.01 and
+  0.74–0.80 mm).
 - The injured left knee leaves more bone outside than the right with every
   method, and its femur and tibia need 1.5–2 times the moves.
 - The thickness pattern is the same for every method: thin (≲ 0.5 mm)
@@ -260,42 +269,59 @@ cortex is the subchondral plate.
 | slab | the regions' slices, 6 mm below, 6 mm above the bone | 468 × 1267 × 1573 voxels |
 | bones | `label_bones(image, 320)` (mg HA/cm³), the tibia by overlap with the provided mask | |
 | start | `bone_hulls(closing_radius=4.0)` | bone Dice 0.987 in the region |
-| refinement | `refine_bones` on the tibia, the other bones excluded, at most 15 moves | 1D regularised |
+| refinement | `refine_bones` on the tibia, the other bones excluded, at most 15 moves | 1D regularised, with the step and the spectral profile model |
 
 Settings: the knee preset at 60.7 µm with profiles 5 mm out and 5 mm in,
-$\rho_c$ estimated (754 mg HA/cm³), unconstrained normals, the surface on every
+$
+ho_c$ estimated (754 mg HA/cm³), unconstrained normals, the surface on every
 4th voxel (`grid_step=4`, about 180 000 nodes), `reg_sigma` 25 voxels
-(1.52 mm) with neighbours reaching 3 σ.
+(1.52 mm) with neighbours reaching 3 σ. The spectral model is run with its
+texture per scan (the default) and per node.
 
-![Sections where the masks disagree most](../examples/images/hrpqct_periarticular_regularized.png)
+![Sections where the masks disagree most: step model](../examples/images/hrpqct_periarticular_regularized.png)
 
-*The six sections (three coronal, three sagittal, 10 mm windows) where the
-refined labels disagree most with the provided ones. Left: the provided
-masks; middle: the refined masks (1D regularised); right: where the labels
-(cortex green, trabecular blue, background) differ, in the region.*
+**The step model.** The six sections (three coronal, three sagittal, 10 mm
+windows) where the refined labels disagree most with the provided ones.
+Left: the provided masks; middle: the refined masks; right: where the labels
+(cortex green, trabecular blue, background) differ, in the region.
+
+![Sections where the masks disagree most: spectral model](../examples/images/hrpqct_periarticular_spectral.png)
+
+**The spectral model** (texture per scan), the same way.
 
 ![The refined surface with the sections](../examples/images/hrpqct_periarticular_context.png)
 
-*The refined periosteal surface over the region, translucent, with the six
-sections in place.*
+The refined periosteal surface over the region, translucent, with the six
+sections in place.
 
-| | 1D regularised |
-|---|---:|
-| moves | 15, **not converged** |
-| run time | 15 min |
-| bone Dice (start 0.987) | 0.981 |
-| trabecular Dice | 0.898 |
-| cortex Dice | 0.360 |
-| Ct.Th in the region (provided: 0.80 mm) | 2.21 mm |
+| | 1D regularised, step | spectral, texture per scan | spectral, texture per node |
+|---|---:|---:|---:|
+| moves | 15, **not converged** | 15, **not converged** | 15, **not converged** |
+| run time | 15 min | 16 min | 16 min |
+| bone Dice (start 0.987) | 0.981 | **0.991** | **0.991** |
+| trabecular Dice | 0.898 | **0.982** | **0.982** |
+| cortex Dice | 0.360 | **0.626** | **0.626** |
+| Ct.Th in the region (provided: 0.80 mm) | 2.21 mm | 0.44 mm | 0.44 mm |
+| texture | | off | on at 0.6% of nodes |
 
-- The periosteal surface is placed well (bone Dice 0.98), but the cortex is
-  not: the fitted cortex reaches two to three times deeper than the provided
-  subchondral plate. Under the plate lies dense subchondral trabecular bone,
-  and at this resolution the three-level model, with one trabecular density
-  per node, takes it as cortex.
-- The refined surface sits slightly below the provided one along the
-  articular surface (the thin red line above the cortex), and folds into
-  the bone where the plateau turns at its margin (section 5).
+- With the step model the periosteal surface is placed well (bone Dice
+  0.98), but the cortex is not: it reaches two to three times deeper than
+  the provided subchondral plate. Under the plate lies dense subchondral
+  trabecular bone, and the three-level model, with one trabecular density
+  per node, takes it as cortex. Its refined surface also folds into the bone
+  where the plateau turns at its margin (section 5).
+- The spectral model fits a thin, even plate, and its trabecular and bone
+  labels agree far better with the provided ones (Dice 0.98 and 0.99). Its
+  texture is off on this scan (see [the spectral profile
+  model](spectral.md), section 9: the noise is not an AR(1), and the
+  trabecular fluctuation along the normals is smooth rather than
+  oscillating), so the gain is the correlated noise alone. Per node and per
+  scan give the same result.
+- Its cortex is now too thin: 0.44 mm against a provided 0.80 mm. Most of
+  the disagreement left is where the provided cortex reaches 1–3 mm into the
+  dense subchondral bone (sections 1, 2, 4 and 5); along the rest of the
+  plateau it is a thin line at the articular surface.
+- No refinement converges in 15 moves.
 - The local method (no regularisation) diverges here: every move is larger
   than the last, the untrusted fits grow from 510 to 24 500 in 12 moves and
   the surface roughens from 188 000 to over a million nodes. The volumetric

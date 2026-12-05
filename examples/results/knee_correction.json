@@ -1,16 +1,16 @@
 {
   "provenance": {
-    "source_hash": "238ed6e1c4ec19f6",
-    "commit": "4de9918",
+    "source_hash": "6a93f8955a469ff1",
+    "commit": "22b0a46",
     "uncommitted_changes": false,
     "version": "0.1.0",
-    "date": "2026-12-04",
+    "date": "2026-12-05",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
     "inputs": {
       "dicom": "MOJO_0281",
       "automatic": "61e2ff199d9c7fdf",
       "corrected": "bf03282f34678727",
-      "knee_results": "219ebf32d8f14c6e",
+      "knee_results": "926937682c780507",
       "method": "volumetric",
       "refine": {
         "refine_iterations": 150
@@ -23,7 +23,7 @@
       "erased_cm3": 0.0,
       "moves": 6,
       "converged": true,
-      "time_s": 109.03609559987672,
+      "time_s": 109.62723300000653,
       "painted_kept_cm3": 0.8573852579331771,
       "surface_nodes_in_edit": 2999,
       "outside_automatic_median_mm": 0.9020163262829559,

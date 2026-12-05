@@ -1,8 +1,8 @@
 {
   "provenance": {
-    "source_hash": "6fe05b4c78efdbbe",
-    "commit": "152c879",
-    "uncommitted_changes": true,
+    "source_hash": "1407325127e929e0",
+    "commit": "22b0a46",
+    "uncommitted_changes": false,
     "version": "0.1.0",
     "date": "2026-12-04",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
@@ -53,12 +53,12 @@
     217
   ],
   "region_voxels": 64742943,
-  "start_s": 106.2,
+  "start_s": 109.9,
   "start_dice_bone": 0.9872484601939925,
   "ref_ct_th_mm": 0.7989867925643921,
   "methods": {
     "regularized": {
-      "time_s": 897.8,
+      "time_s": 892.6,
       "moves": 15,
       "converged": false,
       "nodes": 182354,
@@ -69,7 +69,7 @@
       "ct_th_mm": 2.2057764530181885
     },
     "spectral": {
-      "time_s": 965.7,
+      "time_s": 966.7,
       "moves": 15,
       "converged": false,
       "nodes": 187790,
@@ -90,23 +90,23 @@
       }
     },
     "spectral-node": {
-      "time_s": 969.5,
+      "time_s": 982.7,
       "moves": 15,
       "converged": false,
       "nodes": 187790,
       "rho_c": 754.1345825195312,
-      "dice_bone": 0.9913966060969319,
-      "dice_cortex": 0.6260757031032264,
-      "dice_trabecular": 0.9816729453120375,
-      "ct_th_mm": 0.438039630651474,
+      "dice_bone": 0.9913945511795966,
+      "dice_cortex": 0.6261660236555634,
+      "dice_trabecular": 0.9816828620684189,
+      "ct_th_mm": 0.438174307346344,
       "spectral": {
         "per_node": true,
-        "noise_sd": 118.24713335419915,
+        "noise_sd": 118.260795040831,
         "noise_correlation": 0.95,
-        "texture_fraction": 0.0004366579690079344,
-        "texture_period": 1.7033350649905816,
-        "texture_regularity": 0.9824967990154203,
-        "texture_sd": 141.5120682383391,
+        "texture_fraction": 0.005671228499920124,
+        "texture_period": 2.1141174635512696,
+        "texture_regularity": 0.935879448157587,
+        "texture_sd": 199.6502251805818,
         "texture_cortex": 0.0
       }
     }

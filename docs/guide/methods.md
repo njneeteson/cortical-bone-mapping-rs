@@ -72,9 +72,9 @@ definitions.
 
 The regularised and multigrid methods can fit the spectral profile model
 instead of least squares (extension). It keeps the step model as the mean,
-and models the trabecular zone's oscillation between bone and marrow and the
-scanner's correlated noise as the profile's covariance, so dense trabeculae
-are explained as texture rather than as cortex:
+and models the trabecular zone's fluctuation between bone and marrow and the
+scanner's correlated noise as the profile's covariance, so trabeculae can be
+explained as texture rather than as cortex:
 
 ```python
 res = cbm.cortical_bone_mapping(image, mask, spacing, method="regularized",
@@ -90,6 +90,11 @@ res.info["spectral"]   # noise SD and correlation; texture period, regularity, S
 - `residual_boost` does not apply: the covariance weights the samples.
 - It costs about twice the regularised method's time and no extra memory
   ([benchmarks](../benchmarks.md)).
+- Check `res.info["spectral"]["texture_fraction"]`: on the HR-pQCT scan of
+  the examples the texture is off, and the gain comes from the correlated
+  noise alone; on clinical CT it is off by design.
+  [The spectral profile model](../spectral.md) explains the model, with
+  figures from real profiles, and its current limits.
 
 [Method: spectral profile model](../method.md#spectral-profile-model) gives
 the model and its estimation.

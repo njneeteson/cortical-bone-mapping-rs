@@ -21,18 +21,21 @@ peak heap memory above the input image and mask, counted by the allocator.
 
 *Run time (left) and peak memory (right) against the number of surface
 nodes, both on log scales, for every method. "64" and "500" are the
-regularised fit's neighbours (`reg_neighbours`).*
+regularised fit's neighbours (`reg_neighbours`); the spectral profile model
+runs with the regularised fit and 500 neighbours.*
 
 Run time:
 
 | method | 7 392 nodes | 32 736 nodes | 134 112 nodes |
 |---|---:|---:|---:|
-| local | 0.41 s | 0.61 s | 1.88 s |
-| multigrid | 1.13 s | 1.55 s | 4.64 s |
-| regularised, 64 neighbours | 0.65 s | 0.97 s | 3.38 s |
-| regularised, 500 neighbours | 1.10 s | 1.82 s | 5.81 s |
-| regularised + curvature, 64 neighbours | 1.77 s | 3.03 s | 16.50 s |
-| volumetric | 28.70 s | 11.99 s | 53.18 s |
+| local | 0.34 s | 0.53 s | 1.64 s |
+| multigrid | 1.09 s | 1.43 s | 4.74 s |
+| regularised, 64 neighbours | 0.57 s | 0.90 s | 3.11 s |
+| regularised, 500 neighbours | 0.96 s | 1.67 s | 5.50 s |
+| regularised + curvature, 64 neighbours | 1.33 s | 2.41 s | 12.51 s |
+| volumetric | 19.69 s | 9.06 s | 39.55 s |
+| spectral, 500 neighbours | 1.77 s | 3.16 s | 11.83 s |
+| spectral, texture per node, 500 neighbours | 1.78 s | 3.76 s | 22.39 s |
 
 Peak memory:
 
@@ -40,10 +43,12 @@ Peak memory:
 |---|---:|---:|---:|
 | local | 19 MB | 34 MB | 103 MB |
 | multigrid | 19 MB | 43 MB | 140 MB |
-| regularised, 64 neighbours | 21 MB | 80 MB | 318 MB |
-| regularised, 500 neighbours | 46 MB | 194 MB | 786 MB |
-| regularised + curvature, 64 neighbours | 27 MB | 107 MB | 429 MB |
-| volumetric | 92 MB | 404 MB | 1997 MB |
+| regularised, 64 neighbours | 21 MB | 81 MB | 321 MB |
+| regularised, 500 neighbours | 47 MB | 195 MB | 789 MB |
+| regularised + curvature, 64 neighbours | 27 MB | 108 MB | 432 MB |
+| volumetric | 90 MB | 385 MB | 1913 MB |
+| spectral, 500 neighbours | 47 MB | 196 MB | 794 MB |
+| spectral, texture per node, 500 neighbours | 47 MB | 197 MB | 798 MB |
 
 Thickness RMSE against the phantom's truth:
 
@@ -51,19 +56,28 @@ Thickness RMSE against the phantom's truth:
 |---|---:|---:|---:|
 | local | 19.8 µm | 19.3 µm | 19.1 µm |
 | multigrid | 8.9 µm | 11.8 µm | 12.6 µm |
-| regularised, 64 neighbours | 15.2 µm | 15.3 µm | 15.2 µm |
-| regularised, 500 neighbours | 13.9 µm | 14.2 µm | 14.1 µm |
-| regularised + curvature, 64 neighbours | 7.8 µm | 7.8 µm | 7.6 µm |
-| volumetric | 31.6 µm | 8.2 µm | 6.6 µm |
+| regularised, 64 neighbours | 15.3 µm | 15.5 µm | 15.4 µm |
+| regularised, 500 neighbours | 14.1 µm | 14.4 µm | 14.3 µm |
+| regularised + curvature, 64 neighbours | 7.8 µm | 7.9 µm | 7.7 µm |
+| volumetric | 30.6 µm | 8.1 µm | 6.7 µm |
+| spectral, 500 neighbours | 8.2 µm | 9.6 µm | 9.4 µm |
+| spectral, texture per node, 500 neighbours | 8.2 µm | 9.6 µm | 9.4 µm |
 
-- The 1D methods scale close to linearly: 2–17 s and 0.1–0.8 GB at 134 000
+- The 1D methods scale close to linearly: 2–22 s and 0.1–0.8 GB at 134 000
   nodes.
 - Memory of the regularised fit is mostly the smoothing operator, 8 bytes
   per neighbour: 64 neighbours need 40% of the memory of 500 for nearly the
   same error.
-- On the 32- and 128-slice slabs the volumetric model takes 7–9 times the
+- On the 32- and 128-slice slabs the volumetric model takes 5–7 times the
   time and 2–2.5 times the memory of the regularised fit with 500
-  neighbours, and is the most accurate on the longest (6.6 µm).
+  neighbours, and is the most accurate on the longest (6.7 µm).
+- The [spectral profile model](spectral.md) takes about twice the time of
+  the regularised step fit with the same neighbours (12 s against 5.5 s at
+  134 000 nodes), at the same memory: the smoothing operator dominates
+  both. This phantom has no trabeculae, so it finds no texture; its lower
+  error (9.4 against 14.3 µm) comes from modelling the noise, which the
+  profiles' interpolation correlates between neighbouring samples. With the
+  texture estimated per node it takes 22 s, for the same result here.
 - On the 8-slice slab (0.5 mm long) the volumetric model is slow and
   inaccurate: most of its band voxels are closest to the cut ends, where the
   model does not hold. Real scans are far longer (168 slices for a standard
@@ -90,28 +104,32 @@ for the fit only.
 
 | method | nodes | Bonelab | this package | speed-up | Bonelab RMSE | this package RMSE |
 |---|---:|---:|---:|---:|---:|---:|
-| local | 7 392 | 52.8 s | 0.36 s | 145× | 20.1 µm | 19.8 µm |
-| multigrid | 7 392 | 16.8 s | 1.74 s | 10× | 14.1 µm | 8.9 µm |
-| regularised, 64 | 7 392 | 4.5 s | 0.77 s | 6× | 18.6 µm | 15.2 µm |
-| regularised, 500 | 7 392 | 4.6 s | 1.68 s | 3× | 17.7 µm | 13.9 µm |
-| local | 32 736 | 203.1 s | 0.50 s | 408× | 18.5 µm | 19.3 µm |
-| multigrid | 32 736 | 62.5 s | 2.33 s | 27× | 16.0 µm | 11.8 µm |
-| regularised, 64 | 32 736 | 10.9 s | 1.32 s | 8× | 18.7 µm | 15.3 µm |
+| local | 7 392 | 49.8 s | 0.29 s | 170× | 20.1 µm | 19.8 µm |
+| multigrid | 7 392 | 13.0 s | 1.76 s | 7× | 14.0 µm | 8.9 µm |
+| regularised, 64 | 7 392 | 4.6 s | 0.74 s | 6× | 18.6 µm | 15.3 µm |
+| regularised, 500 | 7 392 | 4.7 s | 1.58 s | 3× | 17.7 µm | 14.1 µm |
+| local | 32 736 | 212.5 s | 0.43 s | 496× | 18.5 µm | 19.3 µm |
+| multigrid | 32 736 | 79.7 s | 2.19 s | 36× | 16.2 µm | 11.8 µm |
+| regularised, 64 | 32 736 | 11.0 s | 1.30 s | 8× | 18.7 µm | 15.5 µm |
 
 | method | nodes | SciPy | this package | speed-up | final cost, SciPy / this package |
 |---|---:|---:|---:|---:|---|
-| local | 7 392 | 6.9 s | 0.41 s | 17× | |
-| regularised, 64 | 7 392 | 10.0 s | 0.61 s | 17× | 2920.54528 / 2920.54527 |
-| local | 32 736 | 29.9 s | 0.60 s | 50× | |
-| regularised, 64 | 32 736 | 69.8 s | 0.98 s | 71× | 2842.38576 / 2842.38571 |
+| local | 7 392 | 6.9 s | 0.34 s | 20× |  |
+| regularised, 64 | 7 392 | 10.5 s | 0.55 s | 19× | 2915.66997 / 2915.66996 |
+| local | 32 736 | 30.8 s | 0.53 s | 58× |  |
+| regularised, 64 | 32 736 | 77.0 s | 0.92 s | 84× | 2838.21456 / 2838.21452 |
 
-- Against Bonelab: 145–408 times faster for the local fit, 10–27 times for
+- Against Bonelab: 170–496 times faster for the local fit, 7–36 times for
   multigrid and 3–8 times for the regularised fit, with lower thickness
   error for every global method.
 - Bonelab's regularised fit is fast because its L-BFGS-B stops early
-  (18.7 µm); run to convergence in SciPy, the same problem takes 70 s and
-  reaches the same cost as this package to seven digits, 17–71 times more
+  (18.7 µm); run to convergence in SciPy, the same problem takes 77 s and
+  reaches the same cost as this package to seven digits, 19–84 times more
   slowly.
+- The SciPy problem weights the penalties by the cortex's squared contrast
+  against soft tissue, $(ho_c - ho_s)^2$, as this package does. Our
+  2025 paper and Bonelab use $ho_c^2$, which depends on where the image's
+  units put zero.
 
 ## On real data
 
@@ -119,10 +137,10 @@ Refinement of all eight bones of the [clinical CT of both
 knees](examples.md#clinical-knee-ct) (0.65 mm voxels, 13 000–93 000 nodes
 per bone), from the automatic start:
 
-| | local | multigrid | regularised | volumetric |
-|---|---:|---:|---:|---:|
-| run time, all bones | 1.7 min | 7.5 min | 8.9 min | 12.1 min |
-| bones converged | 0 of 8 | 2 of 8 | 8 of 8 | 8 of 8 |
+| | local | multigrid | regularised | spectral | volumetric |
+|---|---:|---:|---:|---:|---:|
+| run time, all bones | 1.6 min | 9.4 min | 10.3 min | 14.3 min | 12.6 min |
+| bones converged | 0 of 8 | 4 of 8 | 8 of 8 | 8 of 8 | 8 of 8 |
 
 ## Reproducing
 

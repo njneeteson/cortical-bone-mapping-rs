@@ -1,10 +1,10 @@
 {
   "provenance": {
-    "source_hash": "219ebf32d8f14c6e",
-    "commit": "152c879",
-    "uncommitted_changes": true,
+    "source_hash": "926937682c780507",
+    "commit": "22b0a46",
+    "uncommitted_changes": false,
     "version": "0.1.0",
-    "date": "2026-12-04",
+    "date": "2026-12-05",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
     "inputs": {
       "landmarks": {
@@ -122,7 +122,7 @@
   ],
   "methods": {
     "local": {
-      "time_s": 96.03416480007581,
+      "time_s": 97.71919510001317,
       "bones": {
         "right patella": {
           "moves": 14,
@@ -207,7 +207,7 @@
       }
     },
     "multigrid": {
-      "time_s": 559.7571483999491,
+      "time_s": 563.5472885000054,
       "bones": {
         "right patella": {
           "moves": 13,
@@ -292,7 +292,7 @@
       }
     },
     "regularized": {
-      "time_s": 560.7633167000022,
+      "time_s": 615.6543421000242,
       "bones": {
         "right patella": {
           "moves": 5,
@@ -377,7 +377,7 @@
       }
     },
     "spectral": {
-      "time_s": 800.1314654001035,
+      "time_s": 856.8540497999638,
       "bones": {
         "right patella": {
           "moves": 5,
@@ -542,7 +542,7 @@
       }
     },
     "volumetric": {
-      "time_s": 727.4082833998837,
+      "time_s": 755.0017371000722,
       "bones": {
         "right patella": {
           "moves": 5,
