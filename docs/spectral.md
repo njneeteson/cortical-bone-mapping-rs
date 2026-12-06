@@ -27,9 +27,11 @@ reference](method.md#spectral-profile-model) has the condensed version, and
   endosteal edge, plus correlated scanner *noise*. Each is described by its
   autocovariance (equivalently, its power spectrum) with two or three
   numbers.
-- The texture is a second-order autoregression, AR(2), which can describe a
-  resonance (an oscillation with a typical period) or a smooth fluctuation.
-  The noise is a first-order autoregression, AR(1).
+- The texture is a second-order autoregression, AR(2): a resonance (the
+  oscillation between bone and marrow, with a typical period) or a density
+  that wanders slowly above and below the trabecular mean (as the dense
+  bone under a subchondral plate does), or both. The noise is an AR(2) too,
+  which can follow the reconstruction kernel's correlation.
 - The fit minimises the profile's negative log-likelihood, which a Kalman
   filter evaluates in time proportional to the profile's length. With white
   noise and no texture it is exactly the least squares of the step model.
@@ -37,11 +39,10 @@ reference](method.md#spectral-profile-model) has the condensed version, and
   step-model fit; nothing is assumed about a population.
 - The smoothing and curvature regularisation of the global methods works
   unchanged.
-- On the HR-pQCT scan shown here, the library's current estimate switches the
-  texture off: the noise is not an AR(1), and the trabecular fluctuation is
-  smooth and broadband, not the oscillation the estimator looks for. The
-  model then fits the step with correlated noise, which already improves the
-  cortex there considerably (sections 8 and 9).
+- On the HR-pQCT scan shown here the texture is on: a slowly wandering
+  density under the plateau, an oscillation with a period of about 1.2 mm
+  along the wall (section 6). The model fits unsmoothed profiles, and
+  refinement holds the noise and texture through a pass (section 7).
 
 ## 1. The problem
 
@@ -82,7 +83,7 @@ residuals are independent with equal variance.
 In figure 1(b) the provided cortex is 0.73 mm. Below it lies subchondral
 trabecular bone as dense as the plate, about 750 mg HA/cm³ for another
 1.5 mm. To a three-level step with one cortical density that is cortex: the
-step fit's cortex is 2.13 mm. The spectral model's is 2.21 mm. On this
+step fit's cortex is 2.13 mm. The spectral model's is 2.17 mm. On this
 profile the noise and texture do not help, because nothing in a single
 profile tells dense subchondral bone from the plate (sections 4 and 9). What
 the spectral model changes is how the fluctuations around the step are
@@ -154,7 +155,9 @@ $$
 $$
 
 with variance $\sigma_n^2$ and autocorrelation $\rho_k = \varphi^k$: an
-exponential decay. It is the model's scanner noise.
+exponential decay. It is too simple for a scanner's noise. A reconstruction
+kernel correlates neighbouring voxels more than an exponential does over the
+first voxel, and less beyond (figure 8).
 
 The second-order one, AR(2), is
 
@@ -165,7 +168,10 @@ $$
 It is the discrete form of a damped oscillator driven by noise: two past
 samples are enough to "remember" a phase, so the process can oscillate, but
 it can also describe a smooth, non-oscillating fluctuation. It is the model's
-trabecular texture.
+trabecular texture, and also its scanner noise
+($\nu_j = b_1\nu_{j-1} + b_2\nu_{j-2} + \xi_j$): a pair of real poles close
+together gives the kernel's shape, flat at the origin and then falling
+faster than an exponential.
 
 **Poles: period and regularity.** The behaviour of an AR(2) is set by the
 roots of $z^2 - a_1 z - a_2 = 0$, its *poles*. For a stationary process both
@@ -181,22 +187,29 @@ the process is a resonance:
 
 When the poles are real, or complex with a small angle, the process does not
 oscillate: it is a smooth fluctuation whose correlation length grows as the
-poles approach 1.
+poles approach 1. Under a subchondral plate that is what the trabecular
+density does: denser for a millimetre or two, then less dense deeper down,
+which one trabecular density $\rho_b$ cannot fit and the step model takes as
+cortex. With two real poles, one fast and one slow, the AR(2) is both kinds
+of fluctuation at once.
+
+We measure a fluctuation's reach by its **correlation length**, half its
+long-run variance (the spectrum at zero frequency, $\sum_k \gamma_k$) over its
+variance, in mm: $\ell$ for an exponential correlation $e^{-|x|/\ell}$, near
+zero for a regular oscillation, whose positive and negative lobes cancel.
 
 ![Poles and spectra](../examples/images/spectral_poles.png)
 
 **Figure 3.** (a) Poles of generic AR(2) processes (crosses: resonances of
-period 0.8 mm; circles: real poles) and of the scan's trabecular texture,
-estimated two ways (section 6): squares, the library's Yule–Walker estimate
-from lags 0–2; diamonds, fitted over 1.2 mm of lags. (b) The spectra of the
-generic processes and of the scan's textures fitted over 1.2 mm of lags.
+period 0.8 mm; circles: real poles) and of the scan's trabecular textures as
+the library estimates them (diamonds; section 6). (b) The spectra of the
+generic processes and of the scan's textures.
 
-On the scan, the two estimates disagree. The library's lags 0–2 put the
-poles outside the unit circle ($|z|$ = 1.13 on the plateau, 1.10 on the wall): not a stationary process, so the
-texture is switched off. Fitted over 1.2 mm of lags, the poles lie inside,
-at a small angle: on the wall a period of 1.19 mm with $r$ = 0.69, on the
-plateau a 4.5 mm "period" with $r$ = 0.66. Both are smooth fluctuations
-rather than oscillations. Neither spectrum has a peak.
+On the scan the two sites differ. Along the anterior wall the texture is a
+broad resonance: a period of 1.22 mm with poles of modulus 0.72, a
+correlation length of 0.19 mm. Under the plateau it has two real poles (0.78
+and 0.61): no period, a correlation length of 0.36 mm, the slowly wandering
+density of the dense subchondral bone. Neither spectrum has a sharp peak.
 
 ## 3. The observation model
 
@@ -211,7 +224,7 @@ $$
 | $\hat f$ | the step model, now the profile's mean | per node: $m, t, \sigma, \rho_s, \rho_b$ (and $\rho_c$ per scan) |
 | $\varepsilon$ | the trabecular texture, an AR(2) | per scan (or per node): $a_1, a_2, s^2$ |
 | $g$ | the texture's amplitude along the profile | per scan: $\kappa$; per node: the edges $p, e$ |
-| $\nu$ | the scanner noise, an AR(1) | per scan: $\sigma_n^2, \varphi$ |
+| $\nu$ | the scanner noise, an AR(2) | per scan: $b_1, b_2$ and its variance $\sigma_n^2$ |
 
 The gate $g$ switches the texture on:
 
@@ -230,7 +243,7 @@ phantoms, section 8).
 ![The parts of the model](../examples/images/spectral_model.png)
 
 **Figure 4.** The model fitted to figure 1's profile, part by part, with the
-plateau's noise and texture fitted over 1.2 mm of lags: the mean, the gate,
+plateau's noise and texture as the library estimates them: the mean, the gate,
 a random draw of the gated texture, a random draw of the noise, and their
 sum next to the measured profile. The draw is not meant to match the profile
 sample by sample, only to look like it: the same smoothness and contrast,
@@ -277,13 +290,13 @@ $$
 thickness, periosteal edge held and the other parameters at each model's
 fit, scaled to the same range. (b, c) The cortical thickness of 200 plateau
 and 200 wall profiles: provided, and fitted by each model, each profile on
-its own (no regularisation), with the texture fitted over 1.2 mm of lags.
+its own (no regularisation), with the noise and texture of each site.
 
 On figure 1's profile (a) both costs have their minimum near 2.2 mm, in the
 dense subchondral bone. The spectral cost's shoulder over that bone, near
 1.5 mm, is shallower, but not enough to move the minimum. Over the 400
 profiles (b, c), each fitted alone, the two models' thicknesses are close:
-plateau medians 0.86 mm (step) and 0.94 mm (spectral) against 0.97 mm
+plateau medians 0.86 mm (step) and 0.92 mm (spectral) against 0.97 mm
 provided; wall 0.32 and 0.28 mm against 0.42 mm. A fifth of the plateau's
 provided "cortex" is 3–4 mm thick, and both models find such thicknesses
 too. A single profile says little about which edge is right; the
@@ -298,16 +311,16 @@ $n \times n$ matrix per profile: $O(n^3)$ operations, for 100 000 profiles of
 exactly the same number in $O(n)$.
 
 **State space.** An autoregression has a short memory. Everything the
-past says about the future fluctuation is in a small *state*, here three
+past says about the future fluctuation is in a small *state*, here four
 numbers:
 
 ```math
-s_j = \left(\varepsilon_j,\ \varepsilon_{j-1},\ \nu_j\right)^\top, \qquad s_j = F s_{j-1} + q_j, \qquad F = \begin{pmatrix} a_1 & a_2 & 0 \\ 1 & 0 & 0 \\ 0 & 0 & \varphi \end{pmatrix}
+s_j = \left(\varepsilon_j,\ \varepsilon_{j-1},\ \nu_j,\ \nu_{j-1}\right)^\top, \qquad s_j = F s_{j-1} + q_j, \qquad F = \begin{pmatrix} a_1 & a_2 & 0 & 0 \\ 1 & 0 & 0 & 0 \\ 0 & 0 & b_1 & b_2 \\ 0 & 0 & 1 & 0 \end{pmatrix}
 ```
 
-with $q_j$ the fresh kicks ($\eta_j$, 0, $\xi_j$). The residual is what we
-observe of the state: $r_j = y_j - \hat f_j = h_j^\top s_j$ with
-$h_j = (g_j, 0, 1)^\top$.
+with $q_j$ the fresh kicks ($\eta_j$, 0, $\xi_j$, 0). The residual is what
+we observe of the state: $r_j = y_j - \hat f_j = h_j^\top s_j$ with
+$h_j = (g_j, 0, 1, 0)^\top$.
 
 **The recursion.** The filter walks along the profile, keeping a Gaussian
 belief about the state (mean $\hat s$, covariance $P$):
@@ -335,7 +348,7 @@ $$
 K_j = P_{j|j-1} h_j / S_j, \qquad \hat s_j = \hat s_{j|j-1} + K_j v_j, \qquad P_j = P_{j|j-1} - K_j S_j K_j^\top
 $$
 
-with $Q = \mathrm{diag}\left(s^2, 0, \sigma_n^2(1-\varphi^2)\right)$, and the
+with $Q = \mathrm{diag}\left(s^2, 0, s_\nu^2, 0\right)$ ($s_\nu^2$ the noise's kick variance), and the
 filter starts from the processes' stationary covariance. The likelihood
 factors into one-step predictions (the *prediction error decomposition*):
 
@@ -343,7 +356,7 @@ $$
 -\log p(y) = \sum_j \left[\frac{v_j^2}{2 S_j} + \tfrac12 \log S_j\right] + \mathrm{const}
 $$
 
-Each sample costs a few operations on 3×3 matrices. Samples without data
+Each sample costs a few operations on 4×4 matrices. Samples without data
 (inside an excluded bone) are predicted but not observed.
 
 ![The Kalman filter on a profile](../examples/images/spectral_kalman.png)
@@ -359,10 +372,10 @@ least 30 trabecular samples (175 of 200): residuals, and standardised
 innovations.
 
 In the trabecular zones the residuals' lag-one autocorrelation is 0.88; the
-standardised innovations' is 0.47, and beyond two lags they are
+standardised innovations' is 0.31, and beyond two lags they are
 uncorrelated. The model accounts for most of the fluctuation's structure.
-What remains at lag one is the noise's shape, which an AR(1) does not
-follow (section 9).
+(With an AR(1) noise, the previous version of the model, the innovations'
+was 0.47: it could not follow the kernel's shape.)
 
 **Gradients.** The solver also needs the cost's gradient and a curvature
 approximation. For the mean's parameters the filter is applied to the
@@ -381,16 +394,16 @@ porosity, so nothing is fixed in advance.
 
 ```mermaid
 flowchart TB
-    A["profiles"] --> B["fit the step model<br/>(in refinement: the previous fit)"]
+    A["profiles<br/>(unsmoothed)"] --> B["fit the step model<br/>(in refinement: the previous fit)"]
     B --> C["residuals of every node,<br/>split by its fitted edges"]
     C --> D["soft tissue<br/>(before p − 3σ)"]
     C --> E["cortex<br/>(p + 2σ to e − 2σ)"]
     C --> F["trabecular<br/>(beyond e + 3σ)"]
-    D --> G["noise AR(1):<br/>σn² = γ0, φ = γ1/γ0"]
-    F --> H["texture AR(2):<br/>Yule–Walker on γ0, γ1, γ2<br/>less the noise's"]
-    E --> I["κ² = (cortical variance − σn²)<br/>/ texture variance"]
+    D --> G["noise AR(2):<br/>least-squares Yule–Walker<br/>over the window of lags"]
+    F --> H["texture AR(2):<br/>the same, on the trabecular<br/>autocovariances less the noise's"]
+    E --> I["κ: the cortex's variogram<br/>above the noise's, over the texture's"]
     G --> H
-    H --> J{"a texture trabeculae<br/>could produce?"}
+    H --> J{"identifiable, and a texture<br/>trabeculae could produce?"}
     J -->|yes| K["spectral fit, starting<br/>from the step solution"]
     J -->|no| L["texture off: correlated<br/>noise only"]
     L --> K
@@ -398,13 +411,27 @@ flowchart TB
     H --> I
 ```
 
+**Unsmoothed profiles.** The step model is often fitted to profiles smoothed
+along the line (the knee preset smooths them by 3 samples). The spectral
+model skips that smoothing: its covariance models the noise's correlation,
+and smoothing would only distort the spectrum it estimates. On TR_1 the
+smoothed profiles' noise looked like a Gaussian kernel with a correlation
+length of 0.4 mm, and the fit took slow misfits for noise (a mean cortex of
+2.2 mm). The cortical density $\rho_c$ is still measured on the smoothed
+profiles, so it does not depend on the profile model.
+
 **Segments.** The residuals of a step-model fit are split into a soft-tissue
 segment, a cortical segment and a trabecular segment, each clear of the
 blurred edges. Each segment's mean is removed (the step's densities are only
-approximate), and the lag-0, 1 and 2 products are summed over all nodes (per
-scan) or over each node's neighbours (per node). Removing a mean lowers a
-segment's autocovariance by about the variance of that mean, which is added
-back from the current estimate over a few rounds.
+approximate), and the products of its samples are summed over all nodes (per
+scan) or over each node's neighbours (per node), at every lag of a *window*:
+lags 0–2, and beyond them the lags with at least half as many products as
+lag 0, about half the segments' length (at most 32 samples; at clinical
+resolution a segment is a few samples, and the window stays at lags 0–2). A kernel-shaped noise or a broadband
+texture shows its shape over many lags, not in the first two. Removing a
+mean lowers a segment's autocovariance by about the variance of that mean,
+$S/L$ for a segment of $L$ samples ($S$ the long-run variance), which is
+added back from the current estimate over a few rounds.
 
 The step fit matters. An earlier version estimated from the method's start,
 one global thickness for all nodes. Where the cortex was thicker than that,
@@ -412,58 +439,67 @@ whole cortices landed in the "trabecular" segment, and the texture estimated
 was that misfit (an SD of 420 against a noise of 20, a 16 mm period): large
 and slow enough to explain any cortex away.
 
-**Noise.** From the soft tissue: $\sigma_n^2 = \gamma_0$ and
-$\varphi = \gamma_1/\gamma_0$.
+**Noise.** An AR(2) fitted to the soft tissue's autocovariances by
+least-squares Yule–Walker: the AR's own recursion, which every lag of the
+window must satisfy,
+
+$$
+\gamma_k = b_1\gamma_{k-1} + b_2\gamma_{|k-2|}, \qquad k = 1, \ldots, K
+$$
+
+solved for $b_1, b_2$ by least squares (weighted by the products at each
+lag), with the kick variance that gives the measured variance $\gamma_0$.
+Classic Yule–Walker uses lags 0–2 only. At one voxel per sample they span
+0.12 mm, and they see only the autocovariance's curvature at the origin,
+which the reconstruction smooths.
 
 **Texture.** The trabecular segment holds texture and noise. Their
 autocovariances add, so the texture's are the trabecular ones less the
-noise's, $\gamma^{\varepsilon}_k = \gamma_k - \sigma_n^2\varphi^k$. The AR(2)
-follows by solving the Yule–Walker equations, which match its first three
-autocovariances:
+noise's, $\gamma^{\varepsilon}_k = \gamma_k - \gamma^{\nu}_k$, and the same
+fit gives its AR(2), with real or complex poles.
 
-```math
-\begin{pmatrix} \gamma_0 & \gamma_1 \\ \gamma_1 & \gamma_0 \end{pmatrix} \begin{pmatrix} a_1 \\ a_2 \end{pmatrix} = \begin{pmatrix} \gamma_1 \\ \gamma_2 \end{pmatrix}, \qquad s^2 = \gamma_0 - a_1\gamma_1 - a_2\gamma_2
-```
-
-**Cortex.** $\kappa^2 = (\gamma_0^{\mathrm{cortex}} - \sigma_n^2) / \gamma_0^{\varepsilon}$,
-clamped to $[0, 1]$.
+**Cortex.** $\kappa$ from the cortex's *variogram*,
+$V_k = \mathrm{E}\left[(r_j - r_{j-k})^2\right]/2 = \gamma_0 - \gamma_k$, over the first
+four lags: $V^{\mathrm{cortex}}_k = \kappa^2 V^{\varepsilon}_k + V^{\nu}_k$,
+solved by least squares, clamped to $[0, 1]$. A variogram does not depend on
+the segment's mean, and the cortex's segments are too short (a few samples)
+for the $S/L$ correction, which there is about twice the true one.
 
 ![Estimation on the scan](../examples/images/spectral_estimation.png)
 
 **Figure 7.** The scan's autocovariances (left) and spectra (right), pooled
-over 200 profiles per site, measured (dots) and fitted (lines). Dashed: the
-library's AR(1) noise, from lags 0–1. Solid: the noise and texture fitted
-over 1.2 mm of lags (the dotted line), each with a constant offset for the
-mean removal. The grey band marks lags 0–2, all the library's texture
-estimate uses.
+over 200 profiles per site, measured (dots; the mean removal's bias added
+back) and as the library fits them (lines): the AR(2) noise and the AR(2)
+texture plus that noise. Dashed: an AR(1) through lag 1, for comparison. The
+dotted line marks the end of the window of lags.
 
-The library's AR(1) (dashed), from lags 0 and 1, decays far too slowly: its
-correlation is 0.79 on the plateau and 0.88 on the wall, while the measured
-noise is uncorrelated beyond about 0.2 mm. Subtracted from the trabecular
-autocovariances, that excess leaves lags 0–2 that no stationary AR(2) has
-(the squares of figure 3), and the texture is switched off. Fitted over
-1.2 mm, the noise (SD 128 and 103, correlation 0.59 and 0.67) and the
-texture (SD 230 and 164) follow the measured autocovariances closely, but
-not the spectra above about 4 cycles/mm, where the measured power keeps
-falling and the AR(1)'s levels off.
+The AR(2) noise follows the measured autocovariance (plateau: SD 124,
+lag-one correlation 0.73, correlation length 0.10 mm; wall: SD 99, 0.80,
+0.14 mm), where an AR(1) through lag 1 decays far too slowly and takes the
+noise's slow tail for more than it is. In the spectrum both levels off
+above about 5 cycles/mm, where the measured power keeps falling; the
+kernel's high frequencies carry little of the cost. The texture plus noise
+follows the trabecular autocovariance on the wall (SD 162) and over the
+first 0.5 mm on the plateau (SD 244). Beyond that the plateau's measured
+autocovariance keeps a slow tail, 10–15% of its variance out to 1.8 mm,
+which this single AR(2) does not follow (section 9).
 
 **When the texture is off.** A texture is accepted only if it is something
 trabecular bone could produce. Each rule below came from a failure on real
 data:
 
 1. **A stationary AR(2) with positive variance above the noise.** Otherwise
-   there is no texture to find. This is the rule that switches the texture
-   off on the HR-pQCT scan.
-2. **Complex poles: a resonance.** On clinical CT (0.65 mm voxels)
-   trabeculae are not resolved, and the trabecular residuals are a slow
-   misfit of the plateau. An AR(2) fitted to them had real poles, an SD of
-   190–570 HU and $\kappa = 1$. Gated into the cortex, it explained the
-   cortex away: one tibia did not converge and left 11.6 cm³ of bone outside
-   the surface. Figure 3 shows the weakness of this rule: the HR-pQCT
-   texture fitted over 1.2 mm of lags is barely a resonance either. What
-   separates the clinical drift from a trabecular texture is its
-   correlation length and amplitude relative to the cortex, not whether its
-   poles are complex (section 9).
+   there is no texture to find.
+2. **Identifiable: at most a quarter of its variance lost to the segment's
+   mean** ($S/L \le \gamma_0/4$, $1/L$ averaged over the segments). Beyond
+   that, the texture cannot be told from the trabecular density $\rho_b$
+   itself. On clinical CT (0.65 mm voxels) trabeculae are not resolved, and
+   the trabecular residuals are a slow misfit of the plateau. An AR(2)
+   fitted to them had real poles of 0.97–0.99, an SD of 190–570 HU and
+   $\kappa = 1$. Gated into the cortex, it explained the cortex away: one
+   tibia did not converge and left 11.6 cm³ of bone outside the surface. A
+   resonance, whose lobes cancel, or a density that wanders over a
+   millimetre or two of a longer segment, passes.
 3. **A variance of at most $(\rho_c - \rho_s)^2/4$.** Trabecular density is a
    mixture of marrow (about $\rho_s$) and bone (at most $\rho_c$). By the
    Bhatia–Davis inequality, a quantity between two bounds varies by at most
@@ -472,10 +508,13 @@ data:
    "textures" with SDs of 500–11 600 HU, at a cortical density of 754 (a
    bound of about 377), and bone Dice fell to 0.63.
 
-A fourth rule, at least two periods in a mean trabecular segment, was tried
-and dropped: it switched off the phantoms' genuine texture (a 0.95 mm period
-in segments of about 1.2 mm), and an estimate pooled over many segments
-does not need each segment to hold whole periods.
+Two earlier rules were dropped. Complex poles (a texture must be a
+resonance) excluded the clinical drift, but it also rejected HR-pQCT's
+broadband texture and the dense subchondral bone's slow one; rule 2
+excludes the drift for the right reason. At least two periods in a mean
+trabecular segment switched off the phantoms' genuine texture (a 0.95 mm
+period in segments of about 1.2 mm), and an estimate pooled over many
+segments does not need each segment to hold whole periods.
 
 With the texture off, the model is still not the step model: its noise is
 correlated, which on HR-pQCT already matters a lot (section 8).
@@ -487,7 +526,7 @@ smoothing penalty (neighbouring nodes should agree) and optionally a
 curvature penalty. The spectral model replaces only the data term:
 
 $$
-L = \frac{S_\infty}{NM} \sum_i \left[-\log p(y_i) + \log p^{\circ}(y_i)\right] + \lambda L_{\mathrm{smooth}} + \mu L_{\mathrm{curvature}}, \qquad S_\infty = \sigma_n^2 \frac{1 + \varphi}{1 - \varphi}
+L = \frac{S_\infty}{NM} \sum_i \left[-\log p(y_i) + \log p^{\circ}(y_i)\right] + \lambda L_{\mathrm{smooth}} + \mu L_{\mathrm{curvature}}, \qquad S_\infty = \sum_k \gamma^{\nu}_k = \frac{s_\nu^2}{(1 - b_1 - b_2)^2}
 $$
 
 for $N$ nodes of $M$ samples. Two details keep the penalties' weights
@@ -500,7 +539,7 @@ meaningful.
   at zero frequency. With white noise it is $\sigma_n^2$, and the data term
   is exactly the step model's least squares. With correlated noise, a
   generalised least-squares term carries less information about slow
-  changes, by $(1-\varphi)/(1+\varphi)$ for a constant offset. Scaling by
+  changes, by $\sigma_n^2/S_\infty$ for a constant offset. Scaling by
   $S_\infty$ restores the weight least squares gives the slowest
   variations, which are the ones the smoothing penalty competes with. With
   the plain $\sigma_n^2$ the penalties over-smoothed a phantom (thickness
@@ -515,11 +554,16 @@ the samples.
 With `spectral_texture="node"` each node gets its own, pooled over its
 neighbours within the smoothing's $\sigma$. Both are held during a solve.
 
-**Refinement.** Each fit of a refinement re-estimates the noise and the
-texture from the previous fit (a fit per node already), with no step
-pre-fit. An earlier version re-ran the step fit from the previous spectral
-solution; it crawled towards its own optimum, ran out of iterations, and
-flagged every refinement as unconverged.
+**Refinement.** A refinement holds the noise and the texture through a pass,
+as it holds the cortical density and the blur: the first fit estimates them
+(from its step fit), the fits that follow use them, and the re-fit between
+passes estimates them again from the refined surface. The fits between full
+ones cover the nodes still moving, a biased few: estimating from them, the
+texture's period drifted from 1.45 to 2.9 mm on TR_1, and the surface moved
+toward a solution the next full fit disagreed with. With one texture per
+node (whose nodes change with the surface) the noise is held and the
+textures are re-estimated with it. A warm-started fit (refinement's) needs
+no step pre-fit.
 
 ## 8. What it changes
 
@@ -529,89 +573,93 @@ compared with the provided masks in the analysis regions:
 
 | | regularised, step | regularised, spectral |
 |---|---:|---:|
-| bone Dice | 0.981 | **0.991** |
-| trabecular Dice | 0.898 | **0.982** |
-| cortex Dice | 0.360 | **0.626** |
-| Ct.Th (provided 0.80 mm) | 2.21 mm | 0.44 mm |
-| run time (15 moves) | 15 min | 16 min |
+| bone Dice | 0.981 | **0.993** |
+| trabecular Dice | 0.898 | **0.977** |
+| cortex Dice | 0.360 | **0.553** |
+| Ct.Th (provided 0.80 mm) | 2.21 mm | 0.38 mm |
+| run time (15 moves) | 15 min | 18 min |
 
-The texture is off there (section 6, rule 1), so the gain is the correlated
-noise alone: the step model no longer takes the dense subchondral bone as
-cortex. The cortex is now too thin, about half the provided plate.
+The texture is on (per scan: SD 174, period 1.1 mm), and the noise
+kernel-shaped (lag-one correlation 0.81, length 0.17 mm). The step
+model takes the dense subchondral bone as cortex; the spectral model fits a
+thin plate along the bright subchondral line. Most of the disagreement left
+is where the provided cortex reaches 1–3 mm into that dense bone, or holds
+islands of it detached from the plate, and there the refined masks look
+closer to the image than the provided ones (the examples' section figures).
+The provided masks are a reference, not ground truth, under articular
+surfaces, so the Dice measures agreement, not accuracy. Refinement also
+converges much faster with the spectral model: its masks change by under
+0.01 voxel a move after 15 moves, against 0.04 for the step model.
 
 On the [phantoms](examples.md#phantoms), whose trabeculae are regular enough
 to be a resonance, refinement from a hull, thickness RMSE against the truth:
 
 | site | regularised, step | regularised, spectral | volumetric |
 |---|---:|---:|---:|
-| distal radius (texture: period 0.95 mm, $r$ 0.83, $\kappa$ 0.33) | 69 µm | **18 µm** | 27 µm |
-| distal tibia (period 0.93 mm, $r$ 0.80, $\kappa$ 0.38) | 102 µm | **27 µm** | 35 µm |
+| distal radius (texture: period 1.01 mm, $r$ 0.78, $\kappa$ 0.40) | 69 µm | **14 µm** | 27 µm |
+| distal tibia (period 0.82 mm, $r$ 0.85, $\kappa$ 0.43) | 102 µm | **31 µm** | 35 µm |
 | proximal femur (clinical resolution: texture off) | 167 µm | 192 µm | **138 µm** |
-| run time, radius / tibia | 18 / 65 s | 29 / 61 s | 61 / 240 s |
+| run time, radius / tibia | 18 / 69 s | 30 / 69 s | 61 / 248 s |
 
-The phantoms show what the texture can do when it is found: a quarter of the
-step model's error, better than the volumetric model at a quarter of its
-time. Their texture is more regular than the scan's (figure 3), so this is
-an upper bound on what to expect from it on real bone. At clinical
-resolution there is no texture to use, and the spectral model loses slightly
-by dropping the step model's near-surface weights.
+The phantoms show what the texture can do when it is found: a fifth to a
+third of the step model's error, better than the volumetric model at a
+quarter of its time or less. Their texture is more regular than the scan's
+(figure 3), so this is an upper bound on what to expect from it on real
+bone. At clinical resolution there is no texture to use, and the spectral
+model loses slightly by dropping the step model's near-surface weights.
 
-**Cost.** The filter's state has three numbers, so a profile's evaluation
-is a few small matrix products per sample, still linear in its length. On
-the [benchmark](benchmarks.md) cylinder (134 112 nodes, 500 neighbours) the
+**Cost.** The filter's state has four numbers, so a profile's evaluation is
+a few small matrix products per sample, still linear in its length. On the
+[benchmark](benchmarks.md) cylinder (134 112 nodes, 500 neighbours) the
 spectral fit takes about twice the time of the step model, at the same
 memory: the smoothing operator dominates both.
 
 ## 9. Limitations and next steps
 
-**The noise is not an AR(1).** An AR(1) has an exponential autocorrelation.
-The scanner's reconstruction kernel makes the noise smoother than that: its
-correlation is higher over the first voxel and then falls faster, and its
-spectrum keeps falling at high frequency where an AR(1)'s levels off
-(figure 7). Estimated from lags 0 and 1 alone, as the library does, the
-AR(1)'s correlation comes out far too high.
+**The noise.** An AR(2) follows the reconstruction kernel's correlation over
+the lags that carry the cost (figure 8), but not its spectrum above about
+5 cycles/mm, where the measured power keeps falling and the AR(2)'s levels
+off. Those frequencies carry little of the cost. An ARMA noise, or the
+kernel measured per scan, would follow them too.
 
 ![Noise autocorrelation](../examples/images/spectral_noise.png)
 
 **Figure 8.** The scan's soft-tissue autocorrelation along the normals, at
-the plateau and the wall, against the AR(1) through lag 1 (the library's
-estimate) and the AR(1) fitted over 1.2 mm of lags.
+the plateau and the wall (the mean removal's bias added back), against an
+AR(1) through lag 1 and the library's AR(2) over the window of lags.
 
-Through lag 1 (the library's estimate) the AR(1) decays far too slowly
-and overestimates every longer lag. Fitted over 1.2 mm it follows the
-measured correlation from lag 2 on, but not lag 1: the measured correlation
-is higher over the first voxel and then falls faster than an exponential,
-the shape of a smoothing kernel. In the spectrum the same mismatch shows at
-high frequencies (figure 7).
+**The texture under the plateau has two scales.** Its autocovariance falls
+quickly over the first 0.5 mm and then keeps a slow tail (figure 7). One
+AR(2) with real poles follows the first and not the second. A texture of a
+resonance plus a slow component (an AR(2) and an AR(1), two more states in
+the filter) would follow both, with rule 2 applied to the slow one.
 
-**The texture is not a resonance on this scan.** Along the normals the
-trabecular fluctuation is smooth and broadband (figure 2). Fitted over
-1.2 mm of lags it is an AR(2) with a small pole angle, closer to a smooth
-correlated process than to an oscillation. Rule 2 of section 6 would then
-reject even a correct estimate: it was written to exclude the clinical CT's
-drift, and a better criterion is the correlation length and amplitude the
-texture may have relative to the cortex.
-
-**Yule–Walker sees only lags 0–2.** At one voxel per sample, three lags
-span 0.12 mm. They capture the autocovariance's curvature near zero lag,
-which the reconstruction and the point spread function smooth, and
-Yule–Walker extrapolates from it a process that is not stationary (figure
-3). A fit over about one period of lags, as in figures 3–8, or a Whittle fit
-of the model's spectrum to the periodogram, is more robust.
+**Refinement where there is no cortex.** Where the trabeculae reach the soft
+tissue with almost no cortical shell, a profile barely fixes the
+periosteal edge (synthetic profiles: an interquartile range of 0.5 mm per
+profile, with either model, unbiased). There the regularisation carries the
+edge, and on TR_1 a patch of the tibia's side crept outward by about
+0.2 voxel a move into soft tissue, which kept refinement from converging.
+That is refinement's numerics (how far a fit moves the surface for a given
+change in the data), not the profile model's.
 
 **Next**, in order:
 
-1. a noise model that follows the reconstruction kernel (an AR(2) or ARMA
-   noise, or the kernel's shape measured per scan);
-2. the texture estimated over about one period of lags;
-3. the texture's acceptance rule by correlation length and amplitude, not
-   by complex poles, re-checked on the clinical knee;
-4. then the HR-pQCT examples again, to see what a texture adds over the
-   correlated noise.
+1. refinement's convergence where the profiles barely fix the edge (the
+   penalties anchored to the current surface);
+2. a texture of a resonance plus a slow component;
+3. the noise's high frequencies (ARMA or the measured kernel);
+4. evaluation that does not lean on the provided masks under articular
+   surfaces: precision over repeated scans, and a standard site.
 
-**Clinical CT.** Without resolved trabeculae the texture is off by design,
-and the model is the step model with correlated noise and without the
-near-surface weights.
+**Clinical CT.** Without resolved trabeculae the texture is mostly off (on
+the [knee](examples.md#clinical-knee-ct), seven of eight bones), and the
+model is the step model with correlated noise, without the near-surface
+weights and without profile smoothing. On one tibia the estimate passed as a
+weak, slow resonance (a 5.4 mm period, an SD about the noise's): the
+plateau's misfit, which rule 2 lets through because its lobes cancel. It
+did no harm there, but a rule on the period relative to the trabecular
+segment, or on the amplitude relative to the noise, would keep it out.
 
 **One profile is short.** A 3–4 mm trabecular segment holds a few
 correlation lengths. A per-node texture needs pooling over neighbours, and
@@ -636,10 +684,12 @@ feasible on normal hardware.
 | AR(1), AR(2) | autoregressions: each sample a weighted sum of the previous one or two, plus a random kick |
 | pole | a root of the AR's characteristic polynomial; its angle sets a resonance's frequency, its radius the regularity |
 | long-run variance | the spectrum at zero frequency: how much the noise moves a profile's mean |
+| correlation length | half the long-run variance over the variance, in mm: how far a fluctuation reaches |
+| variogram | half the mean squared difference of samples $k$ apart; $\gamma_0 - \gamma_k$, free of the mean |
 | likelihood | the probability of the measured profile under the model, as a function of its parameters |
 | innovation | the part of a sample the filter could not predict from the samples before it |
 | Kalman filter | the recursion that computes the likelihood of a state-space model sample by sample |
-| Yule–Walker | the AR's coefficients from its first autocovariances |
+| Yule–Walker | the AR's coefficients from its autocovariances; least-squares Yule–Walker uses a window of lags |
 
 ## Reproducing the figures
 
@@ -650,8 +700,8 @@ python spectral_illustrations.py /path/to/TRIKNEE TRIKNEE_22_TR_1   # examples/i
 
 The scan is not public. Figures 2 and 3 also show generic processes. The
 figures come from a short NumPy re-implementation of the model (dense
-likelihood, Kalman filter, estimation as the library does it and over
-1.2 mm of lags), written for illustration; it fits each profile on its own.
+likelihood, Kalman filter, estimation as the library does it, per site),
+written for illustration; it fits each profile on its own.
 The library's Rust implementation is tested to equal the dense likelihood.
 The results of section 8 come from the library ([examples](examples.md),
 [benchmarks](benchmarks.md)).

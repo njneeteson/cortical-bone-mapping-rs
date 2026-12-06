@@ -11,7 +11,9 @@
 //! smallest voxel spacing: finer sampling adds no information, coarser loses
 //! some). Optionally each profile is smoothed along the line by a 1D Gaussian
 //! to suppress noise before fitting; it widens the apparent blur by the
-//! smoothing width, which the fitted `σ` absorbs.
+//! smoothing width, which the fitted `σ` absorbs. The spectral profile model
+//! skips it: its covariance models the noise's correlation, and smoothing
+//! would distort the spectrum it estimates.
 //!
 //! **Direction constraints** ([`NormalConstraint`], our addition). Some
 //! images carry information in one direction only: profiles can be projected
@@ -218,6 +220,30 @@ impl Profiles {
             .zip(points.par_iter().zip(normals.par_iter()))
             .for_each(|(u, (&p, &nrm))| f(u, p, nrm));
         self.used = Some(used);
+    }
+
+    /// A copy with every profile smoothed by a 1D Gaussian of `smoothing`
+    /// samples, as [`Profiles::sample`] would have (the same unused samples).
+    pub fn smoothed(&self, smoothing: f64) -> Profiles {
+        let m = self.m;
+        let kernel = gaussian_kernel(smoothing);
+        let mut values = self.values.clone();
+        if kernel.len() > 1 {
+            values.par_chunks_mut(m).for_each_init(
+                || (vec![0.0; m], vec![0.0; m]),
+                |(raw, smooth), row| {
+                    raw.iter_mut().zip(row.iter()).for_each(|(r, &v)| *r = v as f64);
+                    convolve_1d(raw, &kernel, smooth);
+                    row.iter_mut().zip(smooth.iter()).for_each(|(o, &v)| *o = v as f32);
+                },
+            );
+        }
+        Profiles {
+            n: self.n,
+            m,
+            values,
+            used: self.used.clone(),
+        }
     }
 
     /// Sample `img` at `p + x_j n` (trilinear interpolation) for every

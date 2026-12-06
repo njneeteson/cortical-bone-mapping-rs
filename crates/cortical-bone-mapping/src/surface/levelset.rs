@@ -58,6 +58,8 @@
 //! * C. Ericson, *Real-Time Collision Detection*, Morgan Kaufmann, 2005,
 //!   §5.1.5.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use ndarray::{Array3, ArrayView3, Zip};
 use rayon::prelude::*;
 
@@ -188,8 +190,9 @@ impl LevelSet {
     /// inward normal (physical units; negative = outwards). It is extended to the
     /// grid by Gaussian-weighted averaging over the `neighbours` nearest vertices
     /// (width `width`; module documentation) and added to `φ` within the band,
-    /// `φ ← clamp(φ + s_ext, ±band)`. Returns the voxels that changed.
-    pub fn advance(&mut self, points: &[V3], s: &[f64], width: f64, neighbours: usize) -> Array3<bool> {
+    /// `φ ← clamp(φ + s_ext, ±band)`. Returns the voxels that changed, and how
+    /// many of them changed side (inside to outside or back).
+    pub fn advance(&mut self, points: &[V3], s: &[f64], width: f64, neighbours: usize) -> (Array3<bool>, usize) {
         let tree = KdTree::new(points);
         // the extension is a weighted mean of the displacements: none moves
         // the surface further than the largest
@@ -199,6 +202,7 @@ impl LevelSet {
         let lo = self.lo;
         let geom = self.geom;
         let mut changed = Array3::from_elem(self.phi.dim(), false);
+        let flipped = AtomicUsize::new(0);
         Zip::indexed(&mut self.phi)
             .and(&mut changed)
             .par_for_each(|(i, j, k), phi, ch| {
@@ -218,29 +222,38 @@ impl LevelSet {
                 if ws > 0.0 {
                     let e = acc / ws;
                     if e.abs() > 1e-9 {
+                        let inside = phi.is_sign_negative();
                         *phi = (*phi as f64 + e).clamp(-(band as f64), band as f64) as f32;
                         *ch = true;
+                        if phi.is_sign_negative() != inside {
+                            flipped.fetch_add(1, Ordering::Relaxed);
+                        }
                     }
                 }
             });
-        changed
+        (changed, flipped.into_inner())
     }
 
     /// Keep the voxels marked in `forbidden` (image-shaped) outside the surface,
     /// `φ ← max(φ, h/2)` there (`h` the smallest spacing): half a voxel keeps the
     /// extracted surface between the forbidden voxel and its neighbours. Changed
-    /// voxels are marked in `changed`.
-    pub fn forbid(&mut self, forbidden: &ArrayView3<bool>, changed: &mut Array3<bool>) {
+    /// voxels are marked in `changed`. Returns how many were inside.
+    pub fn forbid(&mut self, forbidden: &ArrayView3<bool>, changed: &mut Array3<bool>) -> usize {
         let h = 0.5 * self.geom.min_spacing() as f32;
         let lo = self.lo;
+        let inside = AtomicUsize::new(0);
         Zip::indexed(&mut self.phi)
             .and(changed)
             .par_for_each(|(i, j, k), phi, ch| {
                 if forbidden[[lo[0] + i, lo[1] + j, lo[2] + k]] && *phi < h {
+                    if phi.is_sign_negative() {
+                        inside.fetch_add(1, Ordering::Relaxed);
+                    }
                     *phi = h;
                     *ch = true;
                 }
             });
+        inside.into_inner()
     }
 
     /// Reset `φ` to the signed distance to `mesh` on the voxels `only` (all if
@@ -360,8 +373,8 @@ mod tests {
                 "move {step}: before advancing {:?}",
                 differ(&wide, &follow, fb - 0.01)
             );
-            let cw = wide.advance(&mw.vertices, &s, 1.0, 8);
-            let cf = follow.advance(&mf.vertices, &s, 1.0, 8);
+            let (cw, _) = wide.advance(&mw.vertices, &s, 1.0, 8);
+            let (cf, _) = follow.advance(&mf.vertices, &s, 1.0, 8);
             assert_eq!(
                 differ(&wide, &follow, 2.0).0,
                 0,
@@ -393,7 +406,13 @@ mod tests {
         assert!(sd1 < 0.1, "{sd1}");
         // move 1.5 inwards everywhere
         let s = vec![1.5; e.mesh.vertices.len()];
-        let ch = ls.advance(&e.mesh.vertices, &s, 1.0, 8);
+        let (ch, flipped) = ls.advance(&e.mesh.vertices, &s, 1.0, 8);
+        // the voxels flipped fill the shell between the radii
+        let shell = 4.0 / 3.0 * std::f64::consts::PI * (r1.powi(3) - (r1 - 1.5).powi(3));
+        assert!(
+            (flipped as f64 / shell - 1.0).abs() < 0.1,
+            "{flipped} voxels flipped, shell {shell:.0}"
+        );
         let e2 = ls.extract();
         ls.redistance(&e2.mesh, Some(&ch));
         let (r2, sd2) = mean_radius(&e2.mesh, c);

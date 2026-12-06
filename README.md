@@ -59,19 +59,21 @@ From the [examples](docs/examples.md) and [benchmarks](docs/benchmarks.md):
 
 * On phantoms of the distal radius and tibia at HR-pQCT resolution, every
   method refines an automatic start. The spectral profile model has the
-  lowest thickness error (18–27 µm), then the volumetric model (27–35 µm),
+  lowest thickness error (14–31 µm), then the volumetric model (27–35 µm),
   about 6 times less than the local fit.
 * On a clinical CT of both knees, the regularised, spectral and volumetric
   fits refine all eight bones to convergence; the local fit converges on
   none.
-* On an HR-pQCT proximal tibia, the spectral model's correlated noise raises
-  the cortex Dice against the provided masks from 0.36 to 0.63; on that
-  scan its texture model is not yet used ([details](docs/spectral.md)).
+* On an HR-pQCT proximal tibia, the spectral model fits a thin subchondral
+  plate where the step model takes the dense trabecular bone under it as
+  cortex (2.2 mm): cortex Dice against the provided masks 0.36 → 0.55,
+  trabecular 0.90 → 0.98. Under the plateau the provided cortex itself
+  includes much of that dense bone ([details](docs/spectral.md)).
 * Against the original Python implementation (Bonelab) on the same
   profiles: 170–496 times faster for the local fit, 7–36 times for
   multigrid, 3–8 times for the regularised fit, with lower error for every
-  global method. At 134 000 nodes the 1D methods take 2–22 s and
-  0.1–0.8 GB.
+  global method. At 134 000 nodes the 1D methods take 2–12 s (33 s
+  for the spectral model with a texture per node) and 0.1–0.8 GB.
 
 ## References
 

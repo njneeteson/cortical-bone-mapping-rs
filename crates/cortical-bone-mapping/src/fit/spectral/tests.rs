@@ -1,5 +1,5 @@
 use super::kalman::Profile;
-use super::{estimate, Noise, Texture};
+use super::{estimate, Ar2, Fits, Noise, Texture};
 use crate::fit::profiles::Profiles;
 use crate::model::{eval, Params, NPARAM};
 use crate::util::{sym5, Rng};
@@ -9,17 +9,6 @@ const P: Params = [0.6, 0.8, 0.15, 30.0, 250.0];
 
 fn positions(n: usize, step: f64) -> Vec<f64> {
     (0..n).map(|j| -2.0 + j as f64 * step).collect()
-}
-
-/// AR(2) autocovariances `γ_0..γ_{n−1}`.
-fn ar2_acov(t: &Texture, n: usize) -> Vec<f64> {
-    let (g0, g1) = t.stationary();
-    let mut g = vec![g0, g1];
-    for k in 2..n {
-        g.push(t.a1 * g[k - 1] + t.a2 * g[k - 2]);
-    }
-    g.truncate(n);
-    g
 }
 
 /// The texture's amplitude at `x` (cortex `κ`, trabeculae 1).
@@ -34,25 +23,17 @@ fn dense_cost(x: &[f64], y: &[f32], w: &[f64], p: &Params, tex: &Texture, noise:
     let obs: Vec<usize> = (0..x.len()).filter(|&j| w[j] > 0.0).collect();
     let n = obs.len();
     let g: Vec<f64> = obs.iter().map(|&j| self::gate(x[j], p, tex.cortex, gate)).collect();
-    let ge = ar2_acov(tex, x.len() + 1);
+    let (ge, gn) = (tex.ar.acov(x.len() + 1), noise.ar.acov(x.len() + 1));
     let mut sig = vec![0.0; n * n];
+    let mut sig_noise = vec![0.0; n * n];
     for a in 0..n {
         for b in 0..n {
             let lag = obs[a].abs_diff(obs[b]);
-            sig[a * n + b] = g[a] * g[b] * ge[lag] + noise.var * noise.phi.powi(lag as i32);
+            sig_noise[a * n + b] = gn[lag];
+            sig[a * n + b] = g[a] * g[b] * ge[lag] + gn[lag];
         }
     }
-    // Cholesky
-    let mut l = vec![0.0; n * n];
-    for i in 0..n {
-        for j in 0..=i {
-            let mut s = sig[i * n + j];
-            for k in 0..j {
-                s -= l[i * n + k] * l[j * n + k];
-            }
-            l[i * n + j] = if i == j { s.sqrt() } else { s / l[j * n + j] };
-        }
-    }
+    let l = cholesky(&sig, n);
     let r: Vec<f64> = obs.iter().map(|&j| y[j] as f64 - eval(x[j], p, RHO_C)).collect();
     let mut z = vec![0.0; n];
     for i in 0..n {
@@ -64,56 +45,85 @@ fn dense_cost(x: &[f64], y: &[f32], w: &[f64], p: &Params, tex: &Texture, noise:
     }
     let quad: f64 = z.iter().map(|v| v * v).sum::<f64>() / 2.0;
     let logdet: f64 = (0..n).map(|i| l[i * n + i].ln()).sum::<f64>();
-    // the noise alone's innovation variances: σ² (1 − φ^(2k)), k the gap
-    let mut base = 0.0;
-    for (a, &j) in obs.iter().enumerate() {
-        let s0 = if a == 0 {
-            noise.var
-        } else {
-            noise.var * (1.0 - noise.phi.powi(2 * (j - obs[a - 1]) as i32))
-        };
-        base += 0.5 * s0.ln();
-    }
+    // the noise alone's innovation variances: its covariance's determinant
+    let ln = cholesky(&sig_noise, n);
+    let base: f64 = (0..n).map(|i| ln[i * n + i].ln()).sum::<f64>();
     quad + logdet - base
 }
 
-fn sample(x: &[f64], tex: &Texture, noise: &Noise, rng: &mut Rng) -> Vec<f32> {
-    let mut y = Vec::with_capacity(x.len());
-    let (mut e1, mut e2, mut nu) = (0.0, 0.0, rng.normal() * noise.var.sqrt());
-    for (j, &xj) in x.iter().enumerate() {
-        let eps = tex.a1 * e1 + tex.a2 * e2 + rng.normal() * tex.s2.sqrt();
-        (e2, e1) = (e1, eps);
-        if j > 0 {
-            nu = noise.phi * nu + rng.normal() * (noise.var * (1.0 - noise.phi * noise.phi)).sqrt();
+/// The lower Cholesky factor of the `n × n` matrix `a`.
+fn cholesky(a: &[f64], n: usize) -> Vec<f64> {
+    let mut l = vec![0.0; n * n];
+    for i in 0..n {
+        for j in 0..=i {
+            let mut s = a[i * n + j];
+            for k in 0..j {
+                s -= l[i * n + k] * l[j * n + k];
+            }
+            l[i * n + j] = if i == j { s.sqrt() } else { s / l[j * n + j] };
         }
-        let g = gate(xj, &P, tex.cortex, 0.15);
-        y.push((eval(xj, &P, RHO_C) + g * eps + nu) as f32);
+    }
+    l
+}
+
+fn sample(x: &[f64], tex: &Texture, noise: &Noise, rng: &mut Rng) -> Vec<f32> {
+    // both processes from their stationary distributions (after a burn-in)
+    const BURN: usize = 300;
+    let (mut e, mut nu) = ([0.0f64; 2], [0.0f64; 2]);
+    let mut y = Vec::with_capacity(x.len());
+    for j in 0..BURN + x.len() {
+        let eps = tex.ar.a1 * e[0] + tex.ar.a2 * e[1] + rng.normal() * tex.ar.s2.sqrt();
+        let nj = noise.ar.a1 * nu[0] + noise.ar.a2 * nu[1] + rng.normal() * noise.ar.s2.sqrt();
+        e = [eps, e[0]];
+        nu = [nj, nu[0]];
+        if j >= BURN {
+            let xj = x[j - BURN];
+            let g = gate(xj, &P, tex.cortex, 0.15);
+            y.push((eval(xj, &P, RHO_C) + g * eps + nj) as f32);
+        }
     }
     y
 }
 
 const TEX: Texture = Texture {
-    a1: 1.3,
-    a2: -0.6,
-    s2: 900.0,
+    ar: Ar2 {
+        a1: 1.3,
+        a2: -0.6,
+        s2: 900.0,
+    },
     cortex: 0.3,
 };
-const NOISE: Noise = Noise { var: 400.0, phi: 0.6 };
+
+/// An AR(1) noise of variance 400 and correlation 0.6.
+fn ar1_noise() -> Noise {
+    Noise::ar1(400.0, 0.6)
+}
+
+/// A kernel-shaped noise: a double real pole at 0.6 (a Matérn-like
+/// correlation, flat at the origin, then falling faster than an
+/// exponential).
+fn kernel_noise() -> Noise {
+    Noise {
+        ar: Ar2::with_variance(1.2, -0.36, 400.0),
+    }
+}
 
 #[test]
 fn the_filter_is_the_dense_gaussian_likelihood() {
     let x = positions(60, 0.06);
     let mut rng = Rng::new(1);
-    let y = sample(&x, &TEX, &NOISE, &mut rng);
+    let y = sample(&x, &TEX, &ar1_noise(), &mut rng);
     let mut w = vec![1.0; x.len()];
     for j in [3, 4, 17, 40, 41, 42] {
         w[j] = 0.0; // gaps: predicted over, not observed
     }
     let p: Params = [0.55, 0.9, 0.12, 25.0, 240.0];
     for (tex, noise) in [
-        (TEX, NOISE),
-        (Texture::OFF, NOISE),
-        (TEX, Noise { var: 400.0, phi: 0.0 }),
+        (TEX, ar1_noise()),
+        (Texture::OFF, ar1_noise()),
+        (TEX, Noise::white(400.0)),
+        (TEX, kernel_noise()),
+        (Texture::OFF, kernel_noise()),
     ] {
         let pr = Profile {
             x: &x,
@@ -138,9 +148,9 @@ fn the_filter_is_the_dense_gaussian_likelihood() {
 fn without_texture_and_with_white_noise_it_is_least_squares() {
     let x = positions(50, 0.06);
     let mut rng = Rng::new(2);
-    let y = sample(&x, &TEX, &NOISE, &mut rng);
+    let y = sample(&x, &TEX, &ar1_noise(), &mut rng);
     let w = vec![1.0; x.len()];
-    let noise = Noise { var: 250.0, phi: 0.0 };
+    let noise = Noise::white(250.0);
     let pr = Profile {
         x: &x,
         y: &y,
@@ -152,7 +162,7 @@ fn without_texture_and_with_white_noise_it_is_least_squares() {
         gate: 0.15,
     };
     let ls: f64 = (0..x.len())
-        .map(|j| 0.5 * (y[j] as f64 - eval(x[j], &P, RHO_C)).powi(2) / noise.var)
+        .map(|j| 0.5 * (y[j] as f64 - eval(x[j], &P, RHO_C)).powi(2) / noise.var())
         .sum();
     assert!((pr.cost() - ls).abs() < 1e-10 * ls);
 }
@@ -161,11 +171,12 @@ fn without_texture_and_with_white_noise_it_is_least_squares() {
 fn gradient_matches_finite_differences() {
     let x = positions(70, 0.06);
     let mut rng = Rng::new(3);
-    let y = sample(&x, &TEX, &NOISE, &mut rng);
+    let y = sample(&x, &TEX, &ar1_noise(), &mut rng);
     let mut w = vec![1.0; x.len()];
     w[10] = 0.0;
     w[11] = 0.0;
     let p0: Params = [0.5, 0.95, 0.13, 20.0, 230.0];
+    let noise = kernel_noise();
     let make = |p: &Params| {
         Profile {
             x: &x,
@@ -174,7 +185,7 @@ fn gradient_matches_finite_differences() {
             p,
             rho_c: RHO_C,
             tex: &TEX,
-            noise: &NOISE,
+            noise: &noise,
             gate: 0.15,
         }
         .cost()
@@ -186,7 +197,7 @@ fn gradient_matches_finite_differences() {
         p: &p0,
         rho_c: RHO_C,
         tex: &TEX,
-        noise: &NOISE,
+        noise: &noise,
         gate: 0.15,
     }
     .terms();
@@ -206,89 +217,14 @@ fn gradient_matches_finite_differences() {
     }
 }
 
-#[test]
-fn estimation_recovers_the_noise_and_the_texture() {
-    let step = 0.06;
-    let x = positions(170, step);
-    let n = 4000;
-    let mut rng = Rng::new(4);
-    let mut values = Vec::with_capacity(n * x.len());
-    for _ in 0..n {
-        values.extend(sample(&x, &TEX, &NOISE, &mut rng));
-    }
-    let profiles = Profiles {
-        n,
-        m: x.len(),
-        values,
-        used: None,
-    };
-    let w = vec![1.0; x.len()];
-    let starts = vec![P; n];
-    let model = estimate(&profiles, &x, &w, &starts, RHO_C, None, 0.15);
-    let (est, noise) = (model.textures[0], model.noise);
-    assert!(
-        (noise.var / NOISE.var - 1.0).abs() < 0.05,
-        "noise variance {}",
-        noise.var
-    );
-    assert!((noise.phi - NOISE.phi).abs() < 0.03, "noise correlation {}", noise.phi);
-    assert!(est.is_on());
-    let (period, truth) = (est.period(step), TEX.period(step));
-    assert!((period / truth - 1.0).abs() < 0.1, "period {period} vs {truth}");
-    assert!((est.regularity() - TEX.regularity()).abs() < 0.05);
-    let (g0, t0) = (est.stationary().0, TEX.stationary().0);
-    assert!((g0 / t0 - 1.0).abs() < 0.15, "texture variance {g0} vs {t0}");
-    assert!(
-        (est.cortex - TEX.cortex).abs() < 0.1,
-        "cortical amplitude {}",
-        est.cortex
-    );
-    // no texture above the noise: off
-    let mut values = Vec::with_capacity(n * x.len());
-    for _ in 0..n {
-        values.extend(sample(&x, &Texture::OFF, &NOISE, &mut rng));
-    }
-    let flat = Profiles {
-        n,
-        m: x.len(),
-        values,
-        used: None,
-    };
-    let none = estimate(&flat, &x, &w, &starts, RHO_C, None, 0.15);
-    let t = none.textures[0];
-    assert!(
-        !t.is_on() || t.stationary().0 < 0.05 * NOISE.var,
-        "texture {t:?} from noise alone"
-    );
-    // a smooth drift (real poles 0.96 and 0.54) is not a texture: off
-    let drift = Texture {
-        a1: 1.5,
-        a2: -0.52,
-        s2: 400.0,
-        cortex: 1.0,
-    };
-    let mut values = Vec::with_capacity(n * x.len());
-    for _ in 0..n {
-        values.extend(sample(&x, &drift, &NOISE, &mut rng));
-    }
-    let drifting = Profiles {
-        n,
-        m: x.len(),
-        values,
-        used: None,
-    };
-    let t = estimate(&drifting, &x, &w, &starts, RHO_C, None, 0.15).textures[0];
-    assert!(!t.is_on(), "texture {t:?} from a drift");
-}
-
-/// The texture estimated from `n` synthetic profiles with texture `tex`.
-fn estimated(tex: &Texture, seed: u64) -> Texture {
+/// `n` synthetic profiles of texture `tex` and noise `noise`.
+fn synthetic(tex: &Texture, noise: &Noise, seed: u64) -> (Vec<f64>, Profiles) {
     let x = positions(170, 0.06);
     let n = 4000;
     let mut rng = Rng::new(seed);
     let mut values = Vec::with_capacity(n * x.len());
     for _ in 0..n {
-        values.extend(sample(&x, tex, &NOISE, &mut rng));
+        values.extend(sample(&x, tex, noise, &mut rng));
     }
     let profiles = Profiles {
         n,
@@ -296,17 +232,129 @@ fn estimated(tex: &Texture, seed: u64) -> Texture {
         values,
         used: None,
     };
+    (x, profiles)
+}
+
+/// The spectral model estimated from synthetic profiles.
+fn estimated(tex: &Texture, noise: &Noise, seed: u64) -> super::SpectralModel {
+    let (x, profiles) = synthetic(tex, noise, seed);
     let w = vec![1.0; x.len()];
-    estimate(&profiles, &x, &w, &vec![P; n], RHO_C, None, 0.15).textures[0]
+    let starts = vec![P; profiles.n];
+    let fits = Fits {
+        profiles: &profiles,
+        x: &x,
+        w: &w,
+        starts: &starts,
+        rho_c: RHO_C,
+    };
+    estimate(&fits, None, 0.15, None)
+}
+
+fn assert_noise(est: &Noise, truth: &Noise) {
+    assert!(
+        (est.var() / truth.var() - 1.0).abs() < 0.05,
+        "noise variance {} vs {}",
+        est.var(),
+        truth.var()
+    );
+    assert!(
+        (est.correlation() - truth.correlation()).abs() < 0.03,
+        "noise correlation {} vs {}",
+        est.correlation(),
+        truth.correlation()
+    );
+    let (a, b) = (est.ar.acov(6), truth.ar.acov(6));
+    for k in 0..6 {
+        assert!((a[k] - b[k]).abs() < 0.05 * b[0], "noise lag {k}: {} vs {}", a[k], b[k]);
+    }
+}
+
+fn assert_texture(est: &Texture, truth: &Texture, step: f64) {
+    assert!(est.is_on(), "texture off, expected {truth:?}");
+    let (period, expected) = (est.ar.period(step), truth.ar.period(step));
+    assert!((period / expected - 1.0).abs() < 0.1, "period {period} vs {expected}");
+    assert!((est.ar.regularity() - truth.ar.regularity()).abs() < 0.05);
+    let (g0, t0) = (est.ar.stationary().0, truth.ar.stationary().0);
+    assert!((g0 / t0 - 1.0).abs() < 0.15, "texture variance {g0} vs {t0}");
+    assert!(
+        (est.cortex - truth.cortex).abs() < 0.1,
+        "cortical amplitude {}",
+        est.cortex
+    );
+}
+
+#[test]
+fn estimation_recovers_the_noise_and_the_texture() {
+    let model = estimated(&TEX, &ar1_noise(), 4);
+    assert_noise(&model.noise, &ar1_noise());
+    assert_texture(&model.textures[0], &TEX, 0.06);
+    // no texture above the noise: off
+    let t = estimated(&Texture::OFF, &ar1_noise(), 6).textures[0];
+    assert!(
+        !t.is_on() || t.ar.stationary().0 < 0.05 * ar1_noise().var(),
+        "texture {t:?} from noise alone"
+    );
+}
+
+#[test]
+fn a_kernel_shaped_noise_is_followed() {
+    // an AR(1) would take part of this noise's slow power as texture
+    let model = estimated(&TEX, &kernel_noise(), 8);
+    assert_noise(&model.noise, &kernel_noise());
+    assert_texture(&model.textures[0], &TEX, 0.06);
+    let t = estimated(&Texture::OFF, &kernel_noise(), 9).textures[0];
+    assert!(
+        !t.is_on() || t.ar.stationary().0 < 0.05 * kernel_noise().var(),
+        "texture {t:?} from noise alone"
+    );
+}
+
+#[test]
+fn a_slowly_wandering_density_is_a_texture() {
+    // real poles 0.85 and 0.3: a density wandering about ρb over a few
+    // tenths of a millimetre (dense subchondral bone), told from the mean
+    let slow = Texture {
+        ar: Ar2 {
+            a1: 1.15,
+            a2: -0.255,
+            s2: 900.0,
+        },
+        cortex: 0.3,
+    };
+    let t = estimated(&slow, &ar1_noise(), 10).textures[0];
+    assert!(t.is_on(), "texture off");
+    let (g0, s0) = (t.ar.stationary().0, slow.ar.stationary().0);
+    assert!((g0 / s0 - 1.0).abs() < 0.15, "texture variance {g0} vs {s0}");
+    let (l, ls) = (t.ar.correlation_length(0.06), slow.ar.correlation_length(0.06));
+    assert!((l / ls - 1.0).abs() < 0.15, "correlation length {l} vs {ls}");
+}
+
+#[test]
+fn a_drift_that_cannot_be_told_from_the_mean_is_off() {
+    // real poles 0.96 and 0.54: about half its variance lost to the
+    // trabecular segment's mean (about 110 samples)
+    let drift = Texture {
+        ar: Ar2 {
+            a1: 1.5,
+            a2: -0.52,
+            s2: 400.0,
+        },
+        cortex: 1.0,
+    };
+    let t = estimated(&drift, &ar1_noise(), 11).textures[0];
+    assert!(!t.is_on(), "texture {t:?} from a drift");
 }
 
 #[test]
 fn a_texture_louder_than_any_trabecular_bone_is_off() {
     // louder than any mixture of marrow and bone: (ρc − ρs)²/4 = 235 225
-    let loud = Texture { s2: 60_000.0, ..TEX };
-    assert!(loud.stationary().0 > 0.25 * (RHO_C - P[3]).powi(2));
-    let t = estimated(&loud, 5);
+    let loud = Texture {
+        ar: Ar2 { s2: 60_000.0, ..TEX.ar },
+        ..TEX
+    };
+    assert!(loud.ar.stationary().0 > 0.25 * (RHO_C - P[3]).powi(2));
+    let t = estimated(&loud, &ar1_noise(), 5).textures[0];
     assert!(!t.is_on(), "texture {t:?} louder than bone");
     // the bound leaves a trabecular texture on
-    assert!(estimated(&TEX, 7).is_on());
+    assert!(estimated(&TEX, &ar1_noise(), 7).textures[0].is_on());
 }

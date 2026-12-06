@@ -109,36 +109,40 @@ $$
 
 - $\varepsilon$, the texture, is a second-order autoregression along the
   profile, $\varepsilon_j = a_1\varepsilon_{j-1} + a_2\varepsilon_{j-2} + \eta_j$,
-  $\eta_j \sim \mathcal{N}(0, s^2)$: a resonance (a period and a
-  regularity, the poles' angle and modulus) or a smooth fluctuation, and a
-  contrast. On the HR-pQCT scan of the examples the trabecular fluctuation
-  along the normals is smooth and broadband, and the noise is not an AR(1):
-  the estimate below switches the texture off there, and the model fits
-  with correlated noise only ([the spectral profile model](spectral.md),
-  section 9).
+  $\eta_j \sim \mathcal{N}(0, s^2)$. With complex poles it is a resonance
+  (a period and a regularity, the poles' angle and modulus): the
+  marrow–trabecular oscillation. With real poles it is a density that
+  wanders above and below $\rho_b$ over its correlation length: the dense
+  trabecular bone under a subchondral plate, denser than deeper down, which
+  one $\rho_b$ cannot fit. With two real poles it is a fast and a slow
+  component together.
 - $g$ is its amplitude: none in soft tissue, $\kappa \in [0, 1]$ in the
   cortex (its pores, relative to the trabeculae), full beyond the endosteal
   edge; it switches at $p = m - t/2$ and $e = m + t/2$ over the blur's width
   $w$. A porous cortex is no cheaper as trabecular bone than as cortex, and
   the endosteal edge is where the texture grows from $\kappa$ to 1.
-- $\nu$, the scanner noise, is a first-order autoregression
-  ($\nu_j = \varphi\nu_{j-1} + \xi_j$, stationary variance $\sigma_n^2$):
-  the reconstruction and the sampling correlate neighbouring samples.
+- $\nu$, the scanner noise, is also a second-order autoregression
+  ($\nu_j = b_1\nu_{j-1} + b_2\nu_{j-2} + \xi_j$, $\xi_j \sim \mathcal{N}(0, s_\nu^2)$,
+  stationary variance $\sigma_n^2$): the reconstruction's kernel and the
+  sampling correlate neighbouring samples. A kernel's correlation is flat at
+  the origin and then falls faster than an exponential, which an AR(1)
+  cannot follow (it would take the slow part of the noise as texture). AR(1)
+  and white noise are special cases.
 
 The profile is then Gaussian, $y \sim \mathcal{N}(\hat f, \Sigma)$, and its
 negative log-likelihood replaces the least squares:
 
 $$
 L_{\mathrm{data}} = \frac{S_\infty}{NM}\sum_i\left[\tfrac12 (y_i - \hat f_i)^\top \Sigma_i^{-1}(y_i - \hat f_i) + \tfrac12\log\frac{\det\Sigma_i}{\det\Sigma_i^\circ}\right],
-\qquad S_\infty = \sigma_n^2\frac{1 + \varphi}{1 - \varphi}
+\qquad S_\infty = \sum_h \gamma_h^\nu = \frac{s_\nu^2}{(1 - b_1 - b_2)^2}
 $$
 
 - $m$ and $t$ enter twice: through the mean, where the density steps, and
   through the covariance, where the texture's amplitude changes. Dense
   trabeculae cost little as texture, but much as cortex, which predicts less
   oscillation.
-- A Kalman filter evaluates each profile in $O(n)$, with a three-dimensional
-  state $(\varepsilon_j, \varepsilon_{j-1}, \nu_j)$. Samples without data
+- A Kalman filter evaluates each profile in $O(n)$, with a four-dimensional
+  state $(\varepsilon_j, \varepsilon_{j-1}, \nu_j, \nu_{j-1})$. Samples without data
   (inside an excluded bone) are predicted over but not observed.
 - The gradient is exact:
   - mean parameters: the filter applied to the Jacobian's columns, since
@@ -157,7 +161,10 @@ $$
 
   So $\lambda$, the curvature weight and the stopping tests keep their
   meaning. The near-surface weights $\gamma_j$ do not apply: the covariance
-  weights the samples.
+  weights the samples. Nor does profile smoothing: the covariance models the
+  noise's correlation, and smoothing would distort the spectrum it
+  estimates (the cortical density is still measured on the smoothed
+  profiles, so it does not depend on the profile model).
 - The noise and the texture are estimated from each scan, never assumed (people
   differ in trabecular density, thickness and spacing, and cortical
   porosity):
@@ -167,21 +174,32 @@ $$
      residuals would hold whole cortices where its one thickness is wrong,
      and a texture estimated from them is that misfit: large and slow
      enough to explain a cortex.
-  2. The noise: $\sigma_n^2$ and $\varphi$ from the soft tissue's lag-0 and
-     lag-1 autocovariances.
-  3. The texture: Yule–Walker on the trabecular autocovariances, less the
+  2. The autocovariances over a window of lags: lags 0–2, and beyond them
+     those with at least half as many products as lag 0 (about half the
+     segments' length, at most 32 samples). A kernel-shaped noise or a broadband texture shows its shape
+     over many lags, not in the first two.
+  3. The noise: an AR(2) fitted to the soft tissue's autocovariances by
+     least-squares Yule–Walker over the window
+     ($\gamma_k = b_1\gamma_{k-1} + b_2\gamma_{|k-2|}$), with the measured
+     variance.
+  4. The texture: the same fit to the trabecular autocovariances, less the
      noise's.
-  4. $\kappa^2$: the cortical variance above the noise, relative to the
-     texture's.
-  5. Each segment's mean is removed and the bias this causes (about $S/L$
-     for a segment of $L$ samples) is corrected.
-  6. A texture without a stationary AR(2) above the noise is off, and so is
-     one with real poles ($a_1^2 + 4a_2 \ge 0$). A texture is an
-     oscillation; real poles are a smooth drift. Where the trabeculae are
-     not resolved (clinical CT), the trabecular residuals are a slowly varying
-     misfit of the plateau. Gated into the cortex, a drift of a few hundred HU
-     would explain the cortex away.
-  7. So is a texture no trabecular bone could produce: a variance above
+  5. $\kappa^2$: the cortex's variogram, $V_k = E[(r_j - r_{j-k})^2]/2$,
+     above the noise's, relative to the texture's, over the first 4 lags. A
+     variogram does not depend on the segment's mean, and the cortex's
+     segments are too short to correct for it.
+  6. Each soft-tissue and trabecular segment's mean is removed and the bias
+     this causes (about $S/L$ for a segment of $L$ samples, $S$ the long-run
+     variance) is corrected.
+  7. A texture without a stationary AR(2) above the noise is off, and so is
+     one that cannot be told from the trabecular density itself: more than a
+     quarter of its variance lost to the segment's mean ($S/L > \gamma_0/4$).
+     Where the trabeculae are not resolved (clinical CT), the trabecular
+     residuals are a slowly varying misfit of the plateau, a near-unit-root
+     drift; gated into the cortex, a drift of a few hundred HU would explain
+     the cortex away. A resonance (whose lobes cancel) or a density that
+     wanders over a millimetre or two of a longer segment passes.
+  8. So is a texture no trabecular bone could produce: a variance above
      $(\rho_c - \rho_s)^2/4$, the Bhatia–Davis bound for a mixture of marrow
      (about $\rho_s$) and bone (at most $\rho_c$). Pooled over a few
      neighbours, the misfit of a dense subchondral plateau otherwise passes
@@ -192,11 +210,14 @@ $$
   With `spectral_texture="scan"` (default) one texture serves the scan; with
   `"node"` each node gets its own, pooled over its neighbours within
   `reg_sigma` (or the finest multigrid spacing). Both are held during a
-  solve, and re-estimated by every fit of a refinement.
+  solve. A refinement holds them through a pass, like $\rho_c$ and the blur
+  (the partial fits between full ones cover a biased few nodes, whose
+  estimate drifts), and re-estimates them between passes; per-node textures,
+  whose nodes change with the surface, are re-estimated with the held noise.
 - `result.info["spectral"]` reports:
-  - the noise's SD and correlation;
-  - the texture's period, regularity, SD and cortical amplitude $\kappa$
-    (medians over the nodes with texture);
+  - the noise's SD, lag-one correlation and correlation length;
+  - the texture's period (resonances), regularity, correlation length, SD
+    and cortical amplitude $\kappa$ (medians over the nodes with texture);
   - the fraction of nodes with texture.
 
 ## Curvature penalty

@@ -6,76 +6,171 @@
 //! cortical segment (`m − t/2 + 2σ < x < m + t/2 − 2σ`, clear of both
 //! blurred edges) and a trabecular segment (`x > m + t/2 + 3σ`); each
 //! segment's mean is removed (the start's densities are only approximate),
-//! and the lag-0, 1, 2 products of consecutive used samples are summed.
+//! and the products of its used samples are summed at lags `0..K`.
 //!
-//! Removing a segment's mean lowers its autocovariance by the variance of
-//! that mean, about `S / L` for a segment of `L` samples, `S` the process's
-//! long-run variance (`σn² (1 + φ)/(1 − φ)` for the noise, `s²/(1 − a₁ − a₂)²`
-//! for the texture); it is added back, from the current estimate, over a few
-//! rounds.
+//! **The window of lags.** Lags 0–2 (whenever there are lag-2 products: at
+//! clinical resolution a segment is a few samples), and beyond them the lags
+//! with at least half as many products as lag 0 (about half the segments'
+//! length; at most [`MAX_LAG`], a bound on the work): a kernel-shaped noise
+//! or a broadband texture is told from an AR(1) by its shape over many lags,
+//! not by the first two.
 //!
-//! The noise is the soft tissue's: `σn² = γ₀`, `φ = γ₁/γ₀` (clamped to
-//! `[0, 0.95]`). The texture's autocovariance is the trabecular one less the
-//! noise's (`σn² φ^k`), and its AR(2) coefficients and innovation variance
-//! follow by Yule–Walker:
+//! **The mean.** Removing a segment's mean lowers its autocovariance by the
+//! variance of that mean, about `S / L` for a segment of `L` samples, `S` the
+//! process's long-run variance ([`super::Ar2::long_run`]); it is added back,
+//! from the current estimate, over a few rounds.
 //!
-//! ```text
-//! [γ₀ γ₁; γ₁ γ₀] (a₁, a₂) = (γ₁, γ₂),     s² = γ₀ − a₁ γ₁ − a₂ γ₂.
-//! ```
+//! **The AR(2)s** ([`super::Ar2`]) are fitted to the autocovariances by
+//! least-squares Yule–Walker over the window, `γ_k = a₁ γ_{k−1} + a₂ γ_{|k−2|}`
+//! (`k = 1..K`, weighted by the products at each lag), with the innovation
+//! variance that gives the measured variance `γ₀`; real and complex poles
+//! alike, so long as they are stationary. The noise is the soft tissue's.
+//! The texture's autocovariance is the trabecular one less the noise's.
 //!
-//! The cortex's texture amplitude relative to the trabeculae's is
-//! `κ = √((γ₀,cortex − σn²) / γ₀,texture)`, clamped to `[0, 1]` (0 without
-//! cortical samples above the noise).
+//! The cortex's texture amplitude relative to the trabeculae's, `κ`, is
+//! fitted to the cortex's variogram `V_k = ½ E[(r_j − r_{j−k})²]` over the
+//! first [`CORTEX_LAGS`] lags, `V_k = κ² V_k,texture + V_k,noise` (least
+//! squares, clamped to `[0, 1]`; 0 without cortical samples). A variogram
+//! does not depend on the segment's mean, and the cortex's segments are too
+//! short (a few samples) for the mean's correction.
 //!
 //! Per scan, the sums are pooled over all nodes; per node, over its
-//! neighbours within `3σ_pool` with Gaussian weights. A texture whose
-//! autocovariance is not that of a stationary AR(2) resonance (complex
-//! poles) with positive innovation variance (no texture above the noise, a
-//! smooth drift rather than an oscillation, too few samples) is off. So is
-//! one that no trabecular bone could produce: a variance above
-//! `(ρc − ρs)²/4` (the Bhatia–Davis bound for a mixture of marrow, about
-//! `ρs`, and bone, at most `ρc`; `ρs` the starts' median). Pooled over a few
-//! neighbours, the misfit of a dense plateau otherwise passes for a texture
-//! of thousands of HU.
+//! neighbours within `3σ_pool` with Gaussian weights. A texture is off when
+//! its autocovariance is not that of a stationary AR(2) with positive
+//! innovation variance (no texture above the noise, too few samples), and
+//! when it is not identifiable or not trabecular bone:
+//!
+//! * **Identifiable:** at most a quarter of its variance may be lost to the
+//!   segment's mean (`S / L ≤ γ₀ / 4`, `1/L` averaged over the segments).
+//!   Beyond that the texture can't be told from the trabecular density `ρb`
+//!   itself: a near-unit-root drift (the clinical CT's slowly varying misfit
+//!   of the plateau, where trabeculae aren't resolved), gated into the
+//!   cortex, would explain the cortex away. A resonance (whose lobes cancel)
+//!   or a density that wanders over a millimetre or two of a longer segment
+//!   (dense subchondral bone) passes.
+//! * **Trabecular:** a variance at most `(ρc − ρs)²/4` (the Bhatia–Davis bound
+//!   for a mixture of marrow, about `ρs`, and bone, at most `ρc`; `ρs` the
+//!   starts' median). Pooled over a few neighbours, the misfit of a dense
+//!   plateau otherwise passes for a texture of thousands of HU.
 
 use rayon::prelude::*;
 
-use super::{Noise, SpectralModel, Texture};
+use super::{Ar2, Noise, SpectralModel, Texture};
 use crate::fit::profiles::Profiles;
 use crate::model::{eval, Params, M, RHO_S, SIGMA, T};
 use crate::operators::Neighbours;
 
 /// Fewest lag-0 products for an estimate.
 const MIN_SAMPLES: f64 = 20.0;
-/// Largest noise correlation between neighbouring samples.
+/// Largest lag of the window (in samples; a bound on the work).
+pub(crate) const MAX_LAG: usize = 32;
+const LAGS: usize = MAX_LAG + 1;
+/// Fewest lags in a window (lags 0, 1, 2: an AR(2)).
+const MIN_LAGS: usize = 3;
+/// Largest share of a texture's variance lost to the segment's mean.
+const MAX_MEAN_SHARE: f64 = 0.25;
+/// Largest lag-one correlation of the AR(1) noise used when the AR(2) can't
+/// be fitted.
 const MAX_PHI: f64 = 0.95;
+/// Lags of the cortex's variogram.
+const CORTEX_LAGS: usize = 4;
 /// Rounds of the mean-removal correction.
-const ROUNDS: usize = 4;
+const ROUNDS: usize = 6;
 
-/// Sums of lag-0, 1, 2 products of segments' samples, their counts, and
+/// Sums of lag-`k` products of segments' samples, their counts, and
 /// `Σ count_k / L` over the segments (for the mean-removal correction).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct Moments {
-    sum: [f64; 3],
-    count: [f64; 3],
-    inv_len: [f64; 3],
+    sum: [f64; LAGS],
+    count: [f64; LAGS],
+    inv_len: [f64; LAGS],
+}
+
+impl Default for Moments {
+    fn default() -> Self {
+        Moments {
+            sum: [0.0; LAGS],
+            count: [0.0; LAGS],
+            inv_len: [0.0; LAGS],
+        }
+    }
+}
+
+/// [`Moments`] kept per node for pooling (single precision: the per-node
+/// store is the estimate's memory).
+#[derive(Clone, Copy, Debug)]
+struct Stored {
+    sum: [f32; LAGS],
+    count: [f32; LAGS],
+    inv_len: [f32; LAGS],
+}
+
+impl From<&Moments> for Stored {
+    fn from(m: &Moments) -> Self {
+        Stored {
+            sum: m.sum.map(|v| v as f32),
+            count: m.count.map(|v| v as f32),
+            inv_len: m.inv_len.map(|v| v as f32),
+        }
+    }
 }
 
 impl Moments {
     fn add(&mut self, o: &Moments, w: f64) {
-        for k in 0..3 {
+        for k in 0..LAGS {
             self.sum[k] += w * o.sum[k];
             self.count[k] += w * o.count[k];
             self.inv_len[k] += w * o.inv_len[k];
         }
     }
 
-    /// The autocovariance at lags 0, 1, 2, its mean-removal bias corrected
-    /// for a process of long-run variance `long_run` (`None` with too few
+    fn add_stored(&mut self, o: &Stored, w: f64) {
+        for k in 0..LAGS {
+            self.sum[k] += w * o.sum[k] as f64;
+            self.count[k] += w * o.count[k] as f64;
+            self.inv_len[k] += w * o.inv_len[k] as f64;
+        }
+    }
+
+    /// The window: lags 0–2, and further lags with at least half lag 0's
+    /// products (module documentation; `None` with too few samples or lags).
+    fn window(&self) -> Option<usize> {
+        if self.count[0] < MIN_SAMPLES {
+            return None;
+        }
+        // lags 0–2 whenever there are any lag-2 products (short segments, at
+        // clinical resolution a few samples each), further lags while half
+        // lag 0's products remain
+        let k = (0..LAGS).take_while(|&k| self.count[k] >= 0.5 * self.count[0]).count();
+        let k = if self.count[MIN_LAGS - 1] > 0.0 {
+            k.max(MIN_LAGS)
+        } else {
+            k
+        };
+        (k >= MIN_LAGS).then_some(k)
+    }
+
+    /// The autocovariance over the window, its mean-removal bias corrected
+    /// for a process of long-run variance `long_run`.
+    fn acov(&self, long_run: f64) -> Option<Vec<f64>> {
+        let k = self.window()?;
+        Some(
+            (0..k)
+                .map(|k| (self.sum[k] + long_run * self.inv_len[k]) / self.count[k])
+                .collect(),
+        )
+    }
+
+    /// The variance (lag 0 only, as [`Moments::acov`]; `None` with too few
     /// samples).
-    fn acov(&self, long_run: f64) -> Option<[f64; 3]> {
-        (self.count[0] >= MIN_SAMPLES && self.count[2] > 0.0)
-            .then(|| std::array::from_fn(|k| (self.sum[k] + long_run * self.inv_len[k]) / self.count[k]))
+    fn var(&self, long_run: f64) -> Option<f64> {
+        (self.count[0] >= MIN_SAMPLES).then(|| (self.sum[0] + long_run * self.inv_len[0]) / self.count[0])
+    }
+
+    /// The share of a process's variance `var` lost to the segments' means,
+    /// `S / L` over `var` (`1/L` averaged over the samples).
+    fn mean_share(&self, long_run: f64, var: f64) -> f64 {
+        long_run * self.inv_len[0] / self.count[0] / var
     }
 
     /// The used samples `keep` of `r` as one segment, its mean removed.
@@ -87,24 +182,92 @@ impl Moments {
         }
         let len = idx.len() as f64;
         let mean = idx.iter().map(|&j| r[j]).sum::<f64>() / len;
-        for (a, &j) in idx.iter().enumerate() {
-            let rj = r[j] - mean;
-            for lag in 0..3 {
-                if a >= lag && idx[a - lag] == j - lag {
-                    out.sum[lag] += rj * (r[j - lag] - mean);
+        // the segment's samples by position, the gaps unused
+        let (first, last) = (idx[0], idx[idx.len() - 1]);
+        let mut d = vec![None; last - first + 1];
+        for &j in &idx {
+            d[j - first] = Some(r[j] - mean);
+        }
+        for (a, da) in d.iter().enumerate() {
+            let Some(va) = da else { continue };
+            for lag in 0..LAGS.min(a + 1) {
+                if let Some(vb) = d[a - lag] {
+                    out.sum[lag] += va * vb;
                     out.count[lag] += 1.0;
                 }
             }
         }
-        for k in 0..3 {
+        for k in 0..LAGS {
             out.inv_len[k] = out.count[k] / len;
         }
         out
     }
 }
 
+/// Sums of squared differences of segments' samples at lags
+/// `1..=CORTEX_LAGS`, and their counts.
+#[derive(Clone, Copy, Debug, Default)]
+struct Variogram {
+    sum: [f64; CORTEX_LAGS],
+    count: [f64; CORTEX_LAGS],
+}
+
+impl Variogram {
+    fn add(&mut self, o: &Variogram, w: f64) {
+        for k in 0..CORTEX_LAGS {
+            self.sum[k] += w * o.sum[k];
+            self.count[k] += w * o.count[k];
+        }
+    }
+
+    /// The used samples `keep` of `r` as one segment.
+    fn segment(r: &[f64], used: &[bool], keep: impl Fn(usize) -> bool) -> Variogram {
+        let mut out = Variogram::default();
+        for j in 0..r.len() {
+            if !(used[j] && keep(j)) {
+                continue;
+            }
+            for lag in 1..=CORTEX_LAGS.min(j) {
+                let i = j - lag;
+                if used[i] && keep(i) {
+                    out.sum[lag - 1] += (r[j] - r[i]).powi(2);
+                    out.count[lag - 1] += 1.0;
+                }
+            }
+        }
+        out
+    }
+
+    /// `κ` of a texture of autocovariance `gt` over a noise of
+    /// autocovariance `gn` (lags `0..=CORTEX_LAGS`; module documentation).
+    fn amplitude(&self, gt: &[f64], gn: &[f64]) -> f64 {
+        let (mut num, mut den) = (0.0, 0.0);
+        for k in 0..CORTEX_LAGS {
+            if self.count[k] < MIN_SAMPLES {
+                continue;
+            }
+            let vc = 0.5 * self.sum[k] / self.count[k];
+            let (vt, vn) = (gt[0] - gt[k + 1], gn[0] - gn[k + 1]);
+            num += self.count[k] * (vc - vn) * vt;
+            den += self.count[k] * vt * vt;
+        }
+        if den > 0.0 {
+            (num / den).max(0.0).sqrt().min(1.0)
+        } else {
+            0.0
+        }
+    }
+}
+
 /// One node's soft-tissue, cortical and trabecular moments at its start.
-fn node_moments(profiles: &Profiles, x: &[f64], w: &[f64], p: &Params, rho_c: f64, i: usize) -> [Moments; 3] {
+fn node_moments(
+    profiles: &Profiles,
+    x: &[f64],
+    w: &[f64],
+    p: &Params,
+    rho_c: f64,
+    i: usize,
+) -> (Moments, Variogram, Moments) {
     let y = profiles.row(i);
     let wr = profiles.row_weights(i, w);
     let used: Vec<bool> = wr.iter().map(|&v| v > 0.0).collect();
@@ -119,29 +282,39 @@ fn node_moments(profiles: &Profiles, x: &[f64], w: &[f64], p: &Params, rho_c: f6
         .collect();
     let s = p[SIGMA].abs();
     let (peri, endo) = (p[M] - 0.5 * p[T], p[M] + 0.5 * p[T]);
-    [
+    (
         Moments::segment(&r, &used, |j| x[j] < peri - 3.0 * s),
-        Moments::segment(&r, &used, |j| x[j] > peri + 2.0 * s && x[j] < endo - 2.0 * s),
+        Variogram::segment(&r, &used, |j| x[j] > peri + 2.0 * s && x[j] < endo - 2.0 * s),
         Moments::segment(&r, &used, |j| x[j] > endo + 3.0 * s),
-    ]
+    )
 }
 
-impl Noise {
-    /// The long-run variance `Σ_h γ_h`.
-    pub(crate) fn long_run(&self) -> f64 {
-        self.var * (1.0 + self.phi) / (1.0 - self.phi)
+/// The stationary AR(2) fitted to autocovariances `g` (lags `0..K`) by
+/// least-squares Yule–Walker, weighted by the products at each lag
+/// `count` (module documentation); `None` unless stationary with a positive
+/// innovation variance.
+fn fit_ar2(g: &[f64], count: &[f64]) -> Option<Ar2> {
+    if !(g[0] > 0.0) {
+        return None;
     }
-}
-
-impl Texture {
-    /// The long-run variance `s² / (1 − a₁ − a₂)²` (0 when off).
-    fn long_run(&self) -> f64 {
-        if self.is_on() {
-            self.s2 / (1.0 - self.a1 - self.a2).powi(2)
-        } else {
-            0.0
-        }
+    // normal equations of Σ_k w_k (γ_k − a₁ γ_{k−1} − a₂ γ_{|k−2|})²
+    let (mut a, mut b, mut c, mut r1, mut r2) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for k in 1..g.len() {
+        let (u, v, w) = (g[k - 1], g[(k as isize - 2).unsigned_abs()], count[k]);
+        a += w * u * u;
+        b += w * u * v;
+        c += w * v * v;
+        r1 += w * u * g[k];
+        r2 += w * v * g[k];
     }
+    let det = a * c - b * b;
+    if !(det > 1e-12 * a * c) {
+        return None;
+    }
+    let a1 = (c * r1 - b * r2) / det;
+    let a2 = (a * r2 - b * r1) / det;
+    let ar = Ar2::with_variance(a1, a2, g[0]);
+    (ar.is_stationary() && ar.s2 > 0.0).then_some(ar)
 }
 
 /// The noise of soft-tissue moments `m`.
@@ -152,99 +325,108 @@ fn noise(m: &Moments) -> Option<Noise> {
         if !(g[0] > 0.0) {
             return None;
         }
-        est = Some(Noise {
-            var: g[0],
-            phi: (g[1] / g[0]).clamp(0.0, MAX_PHI),
+        let ar = fit_ar2(&g, &m.count).unwrap_or_else(|| {
+            let phi = (g[1] / g[0]).clamp(0.0, MAX_PHI);
+            log::debug!("spectral model: no stationary AR(2) noise; AR(1) of correlation {phi:.3}");
+            Noise::ar1(g[0], phi).ar
         });
+        est = Some(Noise { ar });
     }
     est
 }
 
-/// The AR(2) of autocovariances `g` (`None` if not a stationary resonance
-/// with positive innovation variance).
-///
-/// A texture is an oscillation, so its poles are complex (`a₁² + 4a₂ < 0`).
-/// Real poles are a smooth drift, not a texture: where the trabeculae are
-/// not resolved (clinical CT) the trabecular residuals are a slowly varying
-/// misfit of the plateau, and a near-unit-root drift of a few hundred HU
-/// gated into the cortex would explain the cortex away.
-fn yule_walker(g: [f64; 3]) -> Option<Texture> {
-    let det = g[0] * g[0] - g[1] * g[1];
-    if !(g[0] > 0.0 && det > 0.0) {
-        return None;
-    }
-    let a1 = (g[1] * g[0] - g[1] * g[2]) / det;
-    let a2 = (g[0] * g[2] - g[1] * g[1]) / det;
-    let s2 = g[0] - a1 * g[1] - a2 * g[2];
-    let stationary = a2 > -1.0 && a2 + a1 < 1.0 && a2 - a1 < 1.0;
-    let resonant = a1 * a1 + 4.0 * a2 < 0.0;
-    (stationary && resonant && s2 > 0.0).then_some(Texture {
-        a1,
-        a2,
-        s2,
-        cortex: 0.0,
-    })
-}
-
 /// The texture of trabecular moments `trab` over the noise `noise`, with
-/// its amplitude in the cortex from cortical moments `cortex`; off if its
-/// variance exceeds `max_var`.
-fn texture(trab: &Moments, cortex: &Moments, noise: &Noise, max_var: f64) -> Texture {
+/// its amplitude in the cortex from the cortical variogram `cortex`; off if
+/// not identifiable or its variance exceeds `max_var` (module
+/// documentation).
+fn texture(trab: &Moments, cortex: &Variogram, noise: &Noise, max_var: f64) -> Texture {
     let mut est = Texture::OFF;
     for _ in 0..ROUNDS {
-        let Some(g) = trab.acov(noise.long_run() + est.long_run()) else {
+        let Some(g) = trab.acov(noise.long_run() + est.ar.long_run()) else {
             return Texture::OFF;
         };
-        let g: [f64; 3] = std::array::from_fn(|k| g[k] - noise.var * noise.phi.powi(k as i32));
-        match yule_walker(g) {
-            Some(t) => est = t,
+        let gn = noise.ar.acov(g.len());
+        let g: Vec<f64> = g.iter().zip(&gn).map(|(a, b)| a - b).collect();
+        match fit_ar2(&g, &trab.count) {
+            Some(ar) => est = Texture { ar, cortex: 0.0 },
             None => return Texture::OFF,
         }
     }
-    let (g0, _) = est.stationary();
-    if g0 > max_var {
+    let (g0, _) = est.ar.stationary();
+    if g0 > max_var || trab.mean_share(est.ar.long_run(), g0) > MAX_MEAN_SHARE {
         return Texture::OFF;
     }
-    let mut kappa = 0.0;
-    for _ in 0..ROUNDS {
-        let long_run = noise.long_run() + kappa * kappa * est.long_run();
-        kappa = match cortex.acov(long_run) {
-            Some(c) => ((c[0] - noise.var).max(0.0) / g0).sqrt().min(1.0),
-            None => 0.0,
-        };
-    }
+    let kappa = cortex.amplitude(&est.ar.acov(CORTEX_LAGS + 1), &noise.ar.acov(CORTEX_LAGS + 1));
     Texture { cortex: kappa, ..est }
 }
 
+/// What the estimate reads: the profiles, their sample positions `x` and
+/// weights `w`, the method's start per node and the cortical density.
+pub(crate) struct Fits<'a> {
+    pub profiles: &'a Profiles,
+    pub x: &'a [f64],
+    pub w: &'a [f64],
+    pub starts: &'a [Params],
+    pub rho_c: f64,
+}
+
 /// The spectral model of a scan from its profiles and the method's start
-/// `starts` (module documentation): per scan, or per node pooled over
-/// `pool` (the nodes' neighbours and the Gaussian's σ). `gate` is the
-/// texture gate's width.
+/// (module documentation): per scan, or per node pooled over `pool` (the
+/// nodes' neighbours and the Gaussian's σ). `gate` is the texture gate's
+/// width; `noise`, if given, is held instead of estimated.
 pub(crate) fn estimate(
-    profiles: &Profiles,
-    x: &[f64],
-    w: &[f64],
-    starts: &[Params],
-    rho_c: f64,
+    fits: &Fits,
     pool: Option<(&Neighbours, f64)>,
     gate: f64,
+    noise: Option<Noise>,
 ) -> SpectralModel {
+    let Fits {
+        profiles,
+        x,
+        w,
+        starts,
+        rho_c,
+    } = *fits;
     let n = starts.len();
-    let moments: Vec<[Moments; 3]> = (0..n)
-        .into_par_iter()
-        .map(|i| node_moments(profiles, x, w, &starts[i], rho_c, i))
+    // per scan, the sums; per node also its cortical and trabecular moments,
+    // in chunks so that no node's full moments are kept
+    const CHUNK: usize = 1024;
+    let per_node = pool.is_some();
+    type Sums = (Moments, Variogram, Moments);
+    type Kept = (Variogram, Stored);
+    let add = |a: &mut Sums, b: &Sums| {
+        a.0.add(&b.0, 1.0);
+        a.1.add(&b.1, 1.0);
+        a.2.add(&b.2, 1.0);
+    };
+    let chunks: Vec<(Sums, Vec<Kept>)> = starts
+        .par_chunks(CHUNK)
+        .enumerate()
+        .map(|(c, chunk)| {
+            let mut sums = Sums::default();
+            let mut kept = Vec::new();
+            for (k, p) in chunk.iter().enumerate() {
+                let m = node_moments(profiles, x, w, p, rho_c, c * CHUNK + k);
+                add(&mut sums, &m);
+                if per_node {
+                    kept.push((m.1, Stored::from(&m.2)));
+                }
+            }
+            (sums, kept)
+        })
         .collect();
-    let [mut soft, mut cort, mut trab] = [Moments::default(); 3];
-    for [s, c, t] in &moments {
-        soft.add(s, 1.0);
-        cort.add(c, 1.0);
-        trab.add(t, 1.0);
+    let mut total = Sums::default();
+    let mut kept: Vec<Kept> = Vec::with_capacity(if per_node { n } else { 0 });
+    for (sums, k) in chunks {
+        add(&mut total, &sums);
+        kept.extend(k);
     }
-    let noise = noise(&soft).unwrap_or_else(|| {
+    let (soft, cort, trab) = total;
+    let noise = noise.or_else(|| self::noise(&soft)).unwrap_or_else(|| {
         // no soft tissue sampled: the trabecular residuals as white noise
-        let var = trab.acov(0.0).map_or(1.0, |g| g[0].max(f64::MIN_POSITIVE));
+        let var = trab.var(0.0).map_or(1.0, |g| g.max(f64::MIN_POSITIVE));
         log::warn!("spectral model: too little soft tissue to measure the noise; white noise of variance {var:.3e}");
-        Noise { var, phi: 0.0 }
+        Noise::white(var)
     });
     // Bhatia–Davis: a mixture of marrow (about ρs) and bone (at most ρc)
     // varies by at most a quarter of the squared range
@@ -265,11 +447,12 @@ pub(crate) fn estimate(
                     || (Vec::new(), near.scratch()),
                     |(cand, s), i| {
                         near.within(i, 3.0 * sigma, cand, s);
-                        let (mut c, mut t) = (Moments::default(), Moments::default());
+                        let (mut c, mut t) = (Variogram::default(), Moments::default());
                         for &(k, d2) in cand.iter() {
                             let wk = (-d2 * inv).exp();
-                            c.add(&moments[k as usize][1], wk);
-                            t.add(&moments[k as usize][2], wk);
+                            let (ck, tk) = &kept[k as usize];
+                            c.add(ck, wk);
+                            t.add_stored(tk, wk);
                         }
                         texture(&t, &c, &noise, max_var)
                     },

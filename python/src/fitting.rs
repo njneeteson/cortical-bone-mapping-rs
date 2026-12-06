@@ -38,16 +38,7 @@ pub(crate) fn result_dict<'py>(py: Python<'py>, r: &cbm::CbmResult) -> PyResult<
     info.set_item("curvature_cost", r.info.curvature_cost)?;
     info.set_item("budget_exhausted", r.info.budget_exhausted)?;
     if let Some(s) = &r.info.spectral {
-        let sd = PyDict::new(py);
-        sd.set_item("per_node", s.per_node)?;
-        sd.set_item("noise_sd", s.noise_sd)?;
-        sd.set_item("noise_correlation", s.noise_correlation)?;
-        sd.set_item("texture_fraction", s.texture_fraction)?;
-        sd.set_item("texture_period", s.texture_period)?;
-        sd.set_item("texture_regularity", s.texture_regularity)?;
-        sd.set_item("texture_sd", s.texture_sd)?;
-        sd.set_item("texture_cortex", s.texture_cortex)?;
-        info.set_item("spectral", sd)?;
+        info.set_item("spectral", spectral_dict(py, s)?)?;
     }
     let t = PyDict::new(py);
     for (k, v) in &r.info.timings {
@@ -174,6 +165,22 @@ pub(crate) fn refine<'py>(
     Ok(d)
 }
 
+/// The spectral model's estimates as a dict.
+fn spectral_dict<'py>(py: Python<'py>, s: &cbm::SpectralInfo) -> PyResult<Bound<'py, PyDict>> {
+    let sd = PyDict::new(py);
+    sd.set_item("per_node", s.per_node)?;
+    sd.set_item("noise_sd", s.noise_sd)?;
+    sd.set_item("noise_correlation", s.noise_correlation)?;
+    sd.set_item("noise_length", s.noise_length)?;
+    sd.set_item("texture_fraction", s.texture_fraction)?;
+    sd.set_item("texture_period", s.texture_period)?;
+    sd.set_item("texture_regularity", s.texture_regularity)?;
+    sd.set_item("texture_length", s.texture_length)?;
+    sd.set_item("texture_sd", s.texture_sd)?;
+    sd.set_item("texture_cortex", s.texture_cortex)?;
+    Ok(sd)
+}
+
 /// A refinement's per-fit statistics as a list of dicts.
 fn history_list<'py>(py: Python<'py>, history: &[cbm::IterationStats]) -> PyResult<Bound<'py, PyList>> {
     let hist = PyList::empty(py);
@@ -189,6 +196,13 @@ fn history_list<'py>(py: Python<'py>, history: &[cbm::IterationStats]) -> PyResu
         e.set_item("fit_converged", h.fit_converged)?;
         e.set_item("untrusted", h.untrusted)?;
         e.set_item("max_regional_rms", h.max_regional_rms)?;
+        e.set_item("fit_iterations", h.fit_iterations)?;
+        e.set_item("elapsed", h.elapsed)?;
+        e.set_item("flipped_voxels", h.flipped_voxels)?;
+        e.set_item("mask_change", h.mask_change)?;
+        if let Some(s) = &h.spectral {
+            e.set_item("spectral", spectral_dict(py, s)?)?;
+        }
         hist.append(e)?;
     }
     Ok(hist)

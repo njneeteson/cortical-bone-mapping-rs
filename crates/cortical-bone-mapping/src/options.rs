@@ -51,6 +51,9 @@ pub struct SamplingOptions {
     /// Sample spacing; `None` = the smallest voxel spacing.
     pub resolution: Option<f64>,
     /// 1D Gaussian smoothing of each profile (standard deviation in samples).
+    /// Not applied with the spectral profile model, whose covariance models
+    /// the noise's correlation (smoothing would distort the spectrum it
+    /// estimates).
     pub smoothing: f64,
     pub normal_constraint: NormalConstraint,
     /// Limit each profile's inside part to half the object's width along
@@ -146,8 +149,9 @@ pub enum ProfileModel {
     /// (Treece et al. 2010; Neeteson & Boyd 2025).
     #[default]
     Step,
-    /// The step as the mean, the trabecular zone's oscillation (AR(2)) and
-    /// the scanner's correlated noise (AR(1)) as its covariance: the
+    /// The step as the mean, the trabecular zone's variation about it (an
+    /// AR(2): an oscillation, a slowly wandering density, or both) and the
+    /// scanner's correlated noise (an AR(2)) as its covariance: the
     /// Gaussian negative log-likelihood ([`crate::fit::spectral`]).
     Spectral {
         /// Where the texture is estimated: one for the scan, or one per node.

@@ -34,8 +34,9 @@ def test_spectral_estimates_are_reported(cylinder):
     r = cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, **METHODS["spectral"])
     s = r.info["spectral"]
     assert s["per_node"] is False
-    assert s["noise_sd"] > 0 and 0 <= s["noise_correlation"] < 1
+    assert s["noise_sd"] > 0 and -1 < s["noise_correlation"] < 1 and s["noise_length"] >= 0
     assert 0 <= s["texture_fraction"] <= 1
+    assert {"texture_period", "texture_regularity", "texture_length", "texture_sd", "texture_cortex"} <= s.keys()
     step = cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, **METHODS["regularized"])
     assert "spectral" not in step.info
     with pytest.raises(ValueError):
@@ -116,6 +117,13 @@ def test_refinement_snaps_bad_segmentation():
     # one history entry per fit (on the input surface and on every moved one)
     assert len(rr.surfaces) == len(rr.history) == len(rr.surfaces_faces)
     assert rr.history[0]["full_fit"] and rr.history[-1]["full_fit"]
+    # every move changes the mask (voxels flipped, as a mean depth over the
+    # surface), the last fit has no move after it, and the clock runs forward
+    assert all(h["flipped_voxels"] > 0 and h["mask_change"] > 0 for h in rr.history[:-1])
+    assert rr.history[-1]["flipped_voxels"] == 0
+    assert all(h["fit_iterations"] >= 0 for h in rr.history)
+    elapsed = [h["elapsed"] for h in rr.history]
+    assert all(b >= a for a, b in zip(elapsed, elapsed[1:]))
     # the level set (default) extracts a new mesh every move
     assert all(f.max() < len(s) for s, f in zip(rr.surfaces, rr.surfaces_faces))
     assert rr.surfaces[-1].shape == rr.result.surface_vertices.shape

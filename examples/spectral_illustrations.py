@@ -10,18 +10,17 @@ a reference thickness per profile; they are not ground truth.
 
 The model is re-implemented here in a few lines of NumPy for illustration:
 the dense Gaussian likelihood, the Kalman filter that evaluates it, and the
-estimation of the noise and texture, both as the library does it (Yule–Walker
-on lags 0–2) and fitted over about one period of lags (the remedy proposed
-in the document). The library's implementation (Rust) is tested to equal the
-dense likelihood; this script does not use it to fit. Figures 2 and 3 also
-show generic processes.
+estimation of the noise and texture as the library does it (AR(2)s fitted
+over a window of lags, the cortex's amplitude from its variogram, the
+identifiability and Bhatia–Davis rules), per site. The library's
+implementation (Rust) is tested to equal the dense likelihood; this script
+does not use it to fit. Figures 2 and 3 also show generic processes.
 
     python examples/spectral_illustrations.py /path/to/TRIKNEE TRIKNEE_22_TR_1
 """
 
 import json
 import sys
-from pathlib import Path
 
 import numpy as np
 from scipy import optimize
@@ -33,8 +32,13 @@ sys.path.insert(0, str(ROOT / "extension_ideas"))
 import spectral_texture_profile as stp  # noqa: E402  (the scan's sampling)
 
 PER_SITE = 200   # profiles fitted per site
-LAGS = 20        # lags of the "one period" fit (1.2 mm)
 SEED = 0
+# the library's estimation constants (crates/.../fit/spectral/estimate.rs)
+MAX_LAG = 32
+MIN_LAGS = 3
+MAX_MEAN_SHARE = 0.25
+CORTEX_LAGS = 4
+ROUNDS = 6
 
 
 def rho_c():
@@ -88,6 +92,30 @@ def ar2_acf(a1, a2, n):
     return np.array(r[:n])
 
 
+def ar2_acov(ar, n):
+    """Autocovariances at lags 0..n-1 of the AR(2) ar = (a1, a2, s2)."""
+    if ar[2] <= 0:
+        return np.zeros(n)
+    return ar2_acf(ar[0], ar[1], n) * ar2_stationary(*ar)[0]
+
+
+def ar2_long_run(ar):
+    return ar[2] / (1 - ar[0] - ar[1]) ** 2 if ar[2] > 0 else 0.0
+
+
+def with_variance(a1, a2, var):
+    """The AR(2) (a1, a2, s2) of stationary variance var."""
+    return a1, a2, var * (1 + a2) * ((1 - a2) ** 2 - a1 ** 2) / (1 - a2)
+
+
+def correlation_length(ar, h):
+    """Half the long-run variance over the variance, in mm (samples h apart)."""
+    return 0.5 * ar2_long_run(ar) / ar2_stationary(*ar)[0] * h if ar[2] > 0 else 0.0
+
+
+OFF = (0.0, 0.0, 0.0)
+
+
 def polar(r, w, g0):
     """AR(2) coefficients (a1, a2, s2) of poles r e^{±iw} and variance g0."""
     a1, a2 = 2 * r * np.cos(w), -r * r
@@ -114,6 +142,7 @@ def simulate_ar1(var, phi, n, rng):
     return np.array(v)
 
 
+
 def gate(x, p, kappa):
     m, t, s = p[0], p[1], abs(p[2])
     return kappa * ndtr((x - m + t / 2) / s) + (1 - kappa) * ndtr((x - m - t / 2) / s)
@@ -123,26 +152,37 @@ def gate(x, p, kappa):
 
 def kalman(r, g, tex, noise, trace=False):
     """Negative log-likelihood of residuals r (rows: profiles) with texture
-    gate g, by the Kalman filter with state (eps_j, eps_j-1, nu_j), in
-    least-squares units (times the noise's long-run variance); with
-    trace=True also the predictions, innovations and their variances."""
+    gate g, by the Kalman filter with state (eps_j, eps_j-1, nu_j, nu_j-1)
+    (texture and noise both AR(2): (a1, a2, s2)), in least-squares units
+    (times the noise's long-run variance); with trace=True also the
+    predictions, innovations and their variances."""
     a1, a2, s2 = tex
-    var, phi = noise
+    b1, b2, sn2 = noise
     r = np.atleast_2d(r)
     g = np.broadcast_to(np.atleast_2d(g), r.shape)
     b, n = r.shape
-    F = np.array([[a1, a2, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, phi]])
-    Q = np.diag([s2, 0.0, var * (1 - phi ** 2)])
-    g0, g1 = ar2_stationary(a1, a2, s2) if s2 > 0 else (0.0, 0.0)
-    P = np.broadcast_to(np.array([[g0, g1, 0], [g1, g0, 0], [0, 0, var]]), (b, 3, 3)).copy()
-    s = np.zeros((b, 3))
+    F = np.array([[a1, a2, 0, 0], [1, 0, 0, 0], [0, 0, b1, b2], [0, 0, 1, 0]], dtype=float)
+    Q = np.diag([s2, 0.0, sn2, 0.0])
+    t0, t1 = ar2_stationary(*tex) if s2 > 0 else (0.0, 0.0)
+    n0, n1 = ar2_stationary(*noise)
+    P0 = np.array([[t0, t1, 0, 0], [t1, t0, 0, 0], [0, 0, n0, n1], [0, 0, n1, n0]])
+    P = np.broadcast_to(P0, (b, 4, 4)).copy()
+    s = np.zeros((b, 4))
+    # the noise alone (observed exactly): its innovation variances
+    Fn, Pn = F[2:, 2:], P0[2:, 2:].copy()
+    base = np.zeros(n)
+    for j in range(n):
+        if j > 0:
+            Pn = Fn @ Pn @ Fn.T + np.diag([sn2, 0.0])
+        base[j] = Pn[0, 0]
+        Pn = Pn - np.outer(Pn[:, 0], Pn[0, :]) / Pn[0, 0]
     cost = np.zeros(b)
     pred, innov, svar = (np.zeros((b, n)) for _ in range(3))
     for j in range(n):
         if j > 0:
             s = s @ F.T
             P = F @ P @ F.T + Q
-        h = np.stack([g[:, j], np.zeros(b), np.ones(b)], axis=1)
+        h = np.stack([g[:, j], np.zeros(b), np.ones(b), np.zeros(b)], axis=1)
         ph = np.einsum("bij,bj->bi", P, h)
         S = np.einsum("bi,bi->b", h, ph)
         yhat = np.einsum("bi,bi->b", h, s)
@@ -150,24 +190,21 @@ def kalman(r, g, tex, noise, trace=False):
         k = ph / S[:, None]
         s = s + k * v[:, None]
         P = P - np.einsum("bi,bj->bij", k, ph)
-        base = var if j == 0 else var * (1 - phi ** 2)
-        cost += 0.5 * v ** 2 / S + 0.5 * np.log(S / base)
+        cost += 0.5 * v ** 2 / S + 0.5 * np.log(S / base[j])
         pred[:, j], innov[:, j], svar[:, j] = yhat, v, S
-    out = var * (1 + phi) / (1 - phi) * cost
+    out = ar2_long_run(noise) * cost
     return (out, pred, innov, svar) if trace else out
 
 
 def dense_cost(r, g, tex, noise):
     """The same cost from the dense covariance (checks the filter)."""
-    a1, a2, s2 = tex
-    var, phi = noise
     n = len(r)
     lag = np.abs(np.subtract.outer(np.arange(n), np.arange(n)))
-    acf = ar2_acf(a1, a2, n) * ar2_stationary(a1, a2, s2)[0]
-    cov = np.outer(g, g) * acf[lag] + var * phi ** lag
+    cn = ar2_acov(noise, n)[lag]
+    cov = np.outer(g, g) * ar2_acov(tex, n)[lag] + cn
     _, ld = np.linalg.slogdet(cov)
-    _, ld0 = np.linalg.slogdet(var * phi ** lag)
-    return var * (1 + phi) / (1 - phi) * (0.5 * r @ np.linalg.solve(cov, r) + 0.5 * (ld - ld0))
+    _, ld0 = np.linalg.slogdet(cn)
+    return ar2_long_run(noise) * (0.5 * r @ np.linalg.solve(cov, r) + 0.5 * (ld - ld0))
 
 
 def spectral_cost(x, y, p, model, rc):
@@ -201,8 +238,9 @@ def residual_segments(x, ys, fits, rc):
 
 
 def acov(segs, n):
-    """Pooled autocovariances at lags 0..n-1 of mean-removed segments, and
-    the per-lag sum of count/length (the mean removal's bias factor)."""
+    """Pooled autocovariances at lags 0..n-1 of mean-removed segments, the
+    products per lag, and the per-lag sum of count/length over the counts
+    (the mean removal's bias factor)."""
     sums, counts, inv = np.zeros(n), np.zeros(n), np.zeros(n)
     for s in segs:
         d = s - s.mean()
@@ -210,58 +248,88 @@ def acov(segs, n):
             sums[k] += d[k:] @ d[:len(d) - k]
             counts[k] += len(d) - k
             inv[k] += (len(d) - k) / len(d)
-    return sums / np.maximum(counts, 1), inv / np.maximum(counts, 1)
+    c = np.maximum(counts, 1)
+    return sums / c, counts, inv / c
 
 
-def kappa_of(cort, var, phi, tex):
-    g0 = ar2_stationary(*tex)[0]
-    if not cort or g0 <= 0:
+def window(counts):
+    """The lags with at least half lag 0's products (the library's window)."""
+    k = int(np.sum(np.cumprod(counts >= 0.5 * counts[0])))
+    return k if k >= MIN_LAGS else None
+
+
+def fit_ar2(g, counts):
+    """Least-squares Yule-Walker over the window, weighted by the products
+    per lag, with the measured variance; None unless stationary."""
+    if g[0] <= 0:
+        return None
+    k = np.arange(1, len(g))
+    u, v, w = g[k - 1], g[np.abs(k - 2)], counts[k]
+    A = np.array([[w @ (u * u), w @ (u * v)], [w @ (u * v), w @ (v * v)]])
+    a1, a2 = np.linalg.solve(A, [w @ (u * g[k]), w @ (v * g[k])])
+    ar = with_variance(a1, a2, g[0])
+    stationary = a2 > -1 and a2 + a1 < 1 and a2 - a1 < 1
+    return ar if stationary and ar[2] > 0 else None
+
+
+def variogram(segs):
+    """Pooled half mean squared differences at lags 1..CORTEX_LAGS, and counts."""
+    sums, counts = np.zeros(CORTEX_LAGS), np.zeros(CORTEX_LAGS)
+    for s in segs:
+        for k in range(1, min(CORTEX_LAGS, len(s) - 1) + 1):
+            dd = s[k:] - s[:-k]
+            sums[k - 1] += dd @ dd
+            counts[k - 1] += len(dd)
+    return 0.5 * sums / np.maximum(counts, 1), counts
+
+
+def kappa_of(cort, noise, tex):
+    """The cortex's texture amplitude from its variogram (least squares)."""
+    if not cort or tex[2] <= 0:
         return 0.0
-    c, _ = acov(cort, 1)
-    return float(min(1.0, np.sqrt(max(c[0] - var, 0.0) / g0)))
+    vc, c = variogram(cort)
+    gt, gn = ar2_acov(tex, CORTEX_LAGS + 1), ar2_acov(noise, CORTEX_LAGS + 1)
+    vt, vn = gt[0] - gt[1:], gn[0] - gn[1:]
+    ok = c >= 20
+    den = (c * vt * vt)[ok].sum()
+    return float(min(1.0, np.sqrt(max((c * (vc - vn) * vt)[ok].sum() / den, 0.0)))) if den > 0 else 0.0
 
 
-def estimate_library(segs):
-    """As the library does: AR(1) noise from lags 0-1 of the soft tissue,
-    AR(2) texture by Yule-Walker on lags 0-2 of the trabecular segments less
-    the noise's, mean-removal bias corrected over a few rounds. Returns the
-    noise and the raw (a1, a2, s2), stationary or not."""
+def estimate(segs, max_var):
+    """As the library does (per site here): the noise an AR(2) fitted to the
+    soft tissue's autocovariances over the window, the texture an AR(2)
+    fitted to the trabecular ones less the noise's, each with the mean
+    removal's bias corrected over a few rounds; then the rules. Also an
+    AR(1) through lags 0-1 of the soft tissue, for comparison."""
     soft, cort, trab = segs
-    var, phi = 0.0, 0.0
-    for _ in range(4):
-        g, inv = acov(soft, 2)
-        g = g + var * (1 + phi) / (1 - phi) * inv
-        var, phi = g[0], float(np.clip(g[1] / g[0], 0, 0.95))
-    g, _ = acov(trab, 3)
-    g = g - var * phi ** np.arange(3)
-    det = g[0] ** 2 - g[1] ** 2
-    a1 = (g[1] * g[0] - g[1] * g[2]) / det
-    a2 = (g[0] * g[2] - g[1] ** 2) / det
-    return (var, phi), (a1, a2, g[0] - a1 * g[1] - a2 * g[2])
-
-
-def estimate_period(segs):
-    """Fitted over LAGS lags (about one period): the soft tissue's
-    autocovariances by an AR(1), the trabecular ones by an AR(2) plus that
-    noise, each with a constant offset for the mean removal's bias."""
-    soft, cort, trab = segs
-    k = np.arange(LAGS)
-    gs, _ = acov(soft, LAGS)
-    gt, _ = acov(trab, LAGS)
-    var, phi, off_soft = optimize.least_squares(lambda q: q[0] * q[1] ** k - q[2] - gs, [gs[0], 0.6, 0.0],
-                                                bounds=([0, 0, -np.inf], [np.inf, 0.99, np.inf])).x
-    best = None
-    for w0 in np.linspace(0.15, 1.2, 8):
-        def res(q):
-            a1, a2, s2 = polar(q[0], q[1], q[2])
-            return ar2_acf(a1, a2, LAGS) * q[2] + var * phi ** k - q[3] - gt
-        sol = optimize.least_squares(res, [0.8, w0, gt[0], 0.0],
-                                     bounds=([0.0, 0.01, 0.0, -np.inf], [0.99, np.pi, np.inf, np.inf]))
-        if best is None or sol.cost < best.cost:
-            best = sol
-    tex = polar(*best.x[:3])
-    return dict(noise=(var, phi), tex=tex, kappa=kappa_of(cort, var, phi, tex), offset_soft=off_soft,
-                offset_trab=best.x[3])
+    noise = None
+    for _ in range(ROUNDS):
+        g, c, inv = acov(soft, MAX_LAG + 1)
+        k = window(c)
+        g = (g + (ar2_long_run(noise) if noise else 0.0) * inv)[:k]
+        noise = fit_ar2(g, c[:k]) or with_variance(float(np.clip(g[1] / g[0], 0, 0.95)), 0.0, g[0])
+    g, c, _ = acov(soft, 2)
+    ar1 = (g[0], g[1] / g[0])
+    tex, why = OFF, ""
+    for _ in range(ROUNDS):
+        g, c, inv = acov(trab, MAX_LAG + 1)
+        k = window(c)
+        g = (g + (ar2_long_run(noise) + ar2_long_run(tex)) * inv)[:k] - ar2_acov(noise, k)
+        t = fit_ar2(g, c[:k])
+        if t is None:
+            tex, why = OFF, "no stationary AR(2) above the noise"
+            break
+        tex = t
+    raw = tex
+    if tex[2] > 0:
+        g0 = ar2_stationary(*tex)[0]
+        _, c, inv = acov(trab, 1)
+        share = ar2_long_run(tex) * inv[0] / g0
+        if g0 > max_var:
+            tex, why = OFF, f"variance above the Bhatia-Davis bound ({np.sqrt(g0):.0f} > {np.sqrt(max_var):.0f} SD)"
+        elif share > MAX_MEAN_SHARE:
+            tex, why = OFF, f"{share:.0%} of its variance lost to the segment mean"
+    return dict(noise=noise, tex=tex, raw=raw, why=why, ar1=ar1, kappa=kappa_of(cort, noise, tex), window=k)
 
 
 def period_mm(tex, step):
@@ -305,14 +373,18 @@ def main():
     for name, s in sites.items():
         f = site_fits(s, rc, rng)
         segs = residual_segments(f["x"], f["ys"], f["step"], rc)
-        lib_noise, lib_tex = estimate_library(segs)
-        model = estimate_period(segs)
-        z = poles(lib_tex)
-        print(f"{name}: library estimate: noise sd {np.sqrt(lib_noise[0]):.0f}, phi {lib_noise[1]:.3f}; "
-              f"texture poles |z| {np.abs(z).max():.3f} ({'stationary' if np.abs(z).max() < 1 else 'not stationary: off'})")
-        print(f"{name}: one-period fit: noise sd {np.sqrt(model['noise'][0]):.0f}, phi {model['noise'][1]:.3f}; "
-              f"texture period {period_mm(model['tex'], step_mm):.2f} mm, r {np.abs(poles(model['tex'])).max():.3f}, "
-              f"sd {np.sqrt(ar2_stationary(*model['tex'])[0]):.0f}, kappa {model['kappa']:.2f}", flush=True)
+        max_var = 0.25 * np.median(rc - f["step"][:, 3]) ** 2
+        model = estimate(segs, max_var)
+        nz, tz = model["noise"], model["raw"]
+        print(f"{name}: noise sd {np.sqrt(ar2_stationary(*nz)[0]):.0f}, lag-one correlation "
+              f"{ar2_acf(nz[0], nz[1], 2)[1]:.3f}, length {correlation_length(nz, step_mm):.3f} mm "
+              f"(AR(1) through lag 1: {model['ar1'][1]:.3f}); window {model['window']} lags", flush=True)
+        if tz[2] > 0:
+            print(f"{name}: texture poles {np.round(poles(tz), 3)}, period {period_mm(tz, step_mm):.2f} mm, "
+                  f"length {correlation_length(tz, step_mm):.3f} mm, sd {np.sqrt(ar2_stationary(*tz)[0]):.0f}, "
+                  f"kappa {model['kappa']:.2f}; {'on' if model['tex'][2] > 0 else 'off: ' + model['why']}", flush=True)
+        else:
+            print(f"{name}: texture off: {model['why']}", flush=True)
         f["spec"] = np.array([fit_spectral(f["x"], y, p, model, rc) for y, p in zip(f["ys"], f["step"])])
         t_ref = f["endo"] - f["peri"]
         for label, fits in (("step", f["step"]), ("spectral", f["spec"])):
@@ -325,7 +397,7 @@ def main():
         g0 = gate(f["x"], f["step"][0], model["kappa"])
         print(f"  filter {kalman(r0, g0, model['tex'], model['noise'])[0]:.6f}, "
               f"dense {dense_cost(r0, g0, model['tex'], model['noise']):.6f}", flush=True)
-        s.update(fit=f, segs=segs, lib=dict(noise=lib_noise, tex=lib_tex), model=model)
+        s.update(fit=f, segs=segs, model=model)
     draw(dict(sites=sites, scans=scans, rc=rc, step=step_mm))
 
 
@@ -398,9 +470,11 @@ def fig_problem(d, plt):
     save(fig, "spectral_problem.png")
 
 
-def measured(segs, n):
-    g, _ = acov(segs, n)
-    return g
+def measured(segs, n, long_run=0.0):
+    """Pooled autocovariances, the mean removal's bias corrected for a
+    process of long-run variance long_run (as the library does)."""
+    g, _, inv = acov(segs, n)
+    return g + long_run * inv
 
 
 def periodogram(segs, win):
@@ -493,16 +567,18 @@ def fig_poles(d, plt):
     marks = {"plateau (medial)": "#e8434f", "anterior wall": "#2a7de1"}
     for name, s in d["sites"].items():
         c = marks[name]
-        z = poles(s["lib"]["tex"])
-        a.plot(z.real, z.imag, "s", color=c, ms=8, mfc="none", mew=2)
-        zt = poles(s["model"]["tex"])
+        tex = s["model"]["raw"]
+        if tex[2] <= 0:
+            continue
+        zt = poles(tex)
         a.plot(zt.real, zt.imag, "D", color=c, ms=8, mew=2)
-        g0 = ar2_stationary(*s["model"]["tex"])[0]
-        b.semilogy(f / h, ar2_spectrum(*s["model"]["tex"], f) / g0, color=c, lw=2.4,
-                   label=f"TR_1 {name.split()[0]}: period {period_mm(s['model']['tex'], h):.2f} mm, "
-                         f"$r$ = {np.abs(zt).max():.2f}")
-    a.plot([], [], "s", color="0.3", mfc="none", mew=2, label="TR_1, lags 0–2 (library)")
-    a.plot([], [], "D", color="0.3", mew=2, label="TR_1, fitted over 1.2 mm of lags")
+        g0 = ar2_stationary(*tex)[0]
+        per = period_mm(tex, h)
+        kind = f"period {per:.2f} mm" if np.isfinite(per) else "real poles"
+        b.semilogy(f / h, ar2_spectrum(*tex, f) / g0, color=c, lw=2.4,
+                   label=f"TR_1 {name.split()[0]}: {kind}, $r$ = {np.abs(zt).max():.2f}, "
+                         f"length {correlation_length(tex, h):.2f} mm")
+    a.plot([], [], "D", color="0.3", mew=2, label="TR_1, the library's estimate")
     a.legend(fontsize=9, loc="lower left")
     a.set_aspect("equal")
     lim = 1.3
@@ -527,13 +603,13 @@ def fig_model(d, plt):
     rng = np.random.default_rng(7)
     mean = step(x, p, rc)
     g = gate(x, p, m["kappa"])
-    eps = simulate_ar2(*m["tex"], len(x), rng)
-    nu = simulate_ar1(*m["noise"], len(x), rng)
+    eps = simulate_ar2(*m["tex"], len(x), rng) if m["tex"][2] > 0 else np.zeros(len(x))
+    nu = simulate_ar2(*m["noise"], len(x), rng)
     fig, axes = plt.subplots(5, 1, figsize=(13, 13), sharex=True, layout="constrained")
     rows = [(mean, "mean $\\hat f(x)$: the step model", "#4d4d4d"),
             (g, f"texture gate $g(x)$: 0, then $\\kappa = {m['kappa']:.2f}$ in the cortex, then 1", "#1b7837"),
             (g * eps, "gated texture $g(x)\\varepsilon(x)$: AR(2), a random draw", "#762a83"),
-            (nu, "noise $\\nu(x)$: AR(1), a random draw", "#8c510a")]
+            (nu, "noise $\\nu(x)$: AR(2), a random draw", "#8c510a")]
     pe, en = edges(p)
     for ax, (v, title, c) in zip(axes, rows):
         ax.plot(x, v, color=c, lw=1.6)
@@ -605,24 +681,22 @@ def fig_kalman(d, plt):
 def fig_estimation(d, plt):
     h = d["step"]
     fig, axes = plt.subplots(2, 2, figsize=(15, 9.5), layout="constrained")
-    lags = np.arange(30)
-    k = np.arange(len(lags))
+    lags = np.arange(MAX_LAG + 1)
     for row, (name, s) in enumerate(d["sites"].items()):
         soft, cort, trab = s["segs"]
-        m, lib = s["model"], s["lib"]
+        m = s["model"]
+        noise, tex = m["noise"], m["raw"]
+        var, phi = m["ar1"]
         ax = axes[row, 0]
-        gs_, gt_ = measured(soft, len(lags)), measured(trab, len(lags))
-        var, phi = m["noise"]
-        lv, lphi = lib["noise"]
+        gs_ = measured(soft, len(lags), ar2_long_run(noise))
+        gt_ = measured(trab, len(lags), ar2_long_run(noise) + ar2_long_run(tex))
+        gn = ar2_acov(noise, len(lags))
         ax.plot(lags * h, gs_, "o", color="#8c510a", ms=4, label="soft tissue (measured)")
-        ax.plot(lags * h, lv * lphi ** k, color="#8c510a", lw=1.5, ls="--", label="AR(1), lags 0–1 (library)")
-        ax.plot(lags * h, var * phi ** k, color="#8c510a", lw=2, label="AR(1), fitted over 1.2 mm")
+        ax.plot(lags * h, var * phi ** lags, color="#8c510a", lw=1.5, ls="--", label="AR(1) through lag 1")
+        ax.plot(lags * h, gn, color="#8c510a", lw=2, label="AR(2) noise (library)")
         ax.plot(lags * h, gt_, "o", color="#762a83", ms=4, label="trabecular (measured)")
-        tex_acf = ar2_acf(*m["tex"][:2], len(lags)) * ar2_stationary(*m["tex"])[0]
-        ax.plot(lags * h, tex_acf + var * phi ** k - m["offset_trab"], color="#762a83", lw=2,
-                label="AR(2) + noise, fitted over 1.2 mm")
-        ax.axvspan(-0.01, 2.5 * h, color="0.9", zorder=0)
-        ax.axvline((LAGS - 0.5) * h, color="0.6", ls=":", lw=1)
+        ax.plot(lags * h, ar2_acov(tex, len(lags)) + gn, color="#762a83", lw=2, label="AR(2) texture + noise (library)")
+        ax.axvline((m["window"] - 0.5) * h, color="0.6", ls=":", lw=1)
         ax.axhline(0, color="0.5", lw=0.8)
         ax.set_xlabel("lag (mm)")
         ax.set_ylabel("autocovariance ((mg HA/cm³)²)")
@@ -634,14 +708,15 @@ def fig_estimation(d, plt):
         ff = np.fft.rfftfreq(win)
         fq = np.linspace(0, 0.5, 400)
         bx.semilogy(ff[1:] / h, periodogram(soft, win)[1:], "o", color="#8c510a", ms=4, label="soft tissue (measured)")
-        bx.semilogy(fq / h, ar1_spectrum(var, phi, fq), color="#8c510a", lw=2, label="AR(1) noise")
+        bx.semilogy(fq / h, ar1_spectrum(var, phi, fq), color="#8c510a", lw=1.5, ls="--", label="AR(1) through lag 1")
+        bx.semilogy(fq / h, ar2_spectrum(*noise, fq), color="#8c510a", lw=2, label="AR(2) noise")
         bx.semilogy(ff[1:] / h, periodogram(trab, win)[1:], "o", color="#762a83", ms=4, label="trabecular (measured)")
-        bx.semilogy(fq / h, ar2_spectrum(*m["tex"], fq) + ar1_spectrum(var, phi, fq), color="#762a83", lw=2,
-                    label="AR(2) + noise")
+        tex_spec = ar2_spectrum(*tex, fq) if tex[2] > 0 else 0.0
+        bx.semilogy(fq / h, tex_spec + ar2_spectrum(*noise, fq), color="#762a83", lw=2,
+                    label="AR(2) texture + noise")
         bx.set_xlabel("frequency (cycles/mm)")
         bx.set_ylabel("power spectrum")
-        bx.set_title(("(b) " if row == 0 else "(d) ") + "spectra, 1.5 mm windows (fitted over 1.2 mm of lags)",
-                     loc="left")
+        bx.set_title(("(b) " if row == 0 else "(d) ") + "spectra, 1.5 mm windows", loc="left")
         bx.legend(fontsize=8.5, loc="upper right")
     save(fig, "spectral_estimation.png")
 
@@ -692,15 +767,15 @@ def fig_noise(d, plt):
     lags = np.arange(14)
     fig, axes = plt.subplots(1, 2, figsize=(14, 4.8), layout="constrained", sharey=True)
     for ax, (name, s) in zip(axes, d["sites"].items()):
-        var, phi = s["model"]["noise"]
-        lv, lphi = s["lib"]["noise"]
-        # the measured autocovariances with the mean removal's offset put back, over the noise's variance
-        g = (measured(s["segs"][0], len(lags)) + s["model"]["offset_soft"]) / var
+        noise = s["model"]["noise"]
+        var = ar2_stationary(*noise)[0]
+        _, phi = s["model"]["ar1"]
+        g = measured(s["segs"][0], len(lags), ar2_long_run(noise)) / var
         ax.plot(lags * h, g, "o", color="#8c510a", ms=7, label="soft tissue (measured)")
-        ax.plot(lags * h, lphi ** lags, color="#8c510a", lw=1.5, ls="--",
-                label=f"AR(1) through lag 1, $\\varphi$ = {lphi:.2f} (library)")
-        ax.plot(lags * h, phi ** lags, color="#8c510a", lw=2,
-                label=f"AR(1) fitted over 1.2 mm, $\\varphi$ = {phi:.2f}")
+        ax.plot(lags * h, phi ** lags, color="#8c510a", lw=1.5, ls="--",
+                label=f"AR(1) through lag 1, $\\varphi$ = {phi:.2f}")
+        ax.plot(lags * h, ar2_acf(noise[0], noise[1], len(lags)), color="#8c510a", lw=2,
+                label=f"AR(2) over {s['model']['window']} lags (library)")
         ax.axhline(0, color="0.5", lw=0.8)
         ax.set_xlabel("lag (mm)")
         ax.set_title(f"TR_1 {name}", loc="left")

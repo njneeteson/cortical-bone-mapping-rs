@@ -63,7 +63,10 @@ fn spectral_global_methods_are_accurate_on_a_noisy_cylinder() {
             info.noise_sd > 0.0 && info.noise_sd.is_finite(),
             "{name}: noise {info:?}"
         );
-        assert!((0.0..1.0).contains(&info.noise_correlation), "{name}: noise {info:?}");
+        assert!(
+            info.noise_correlation.abs() < 1.0 && info.noise_length >= 0.0,
+            "{name}: noise {info:?}"
+        );
     }
 }
 

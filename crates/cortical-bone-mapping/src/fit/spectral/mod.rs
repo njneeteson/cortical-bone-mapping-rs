@@ -6,28 +6,31 @@
 //! and the zone oscillates between bone and marrow, which the step model
 //! can only explain by moving its edges (dense trabeculae under a thin
 //! subchondral plate are taken as cortex). The spectral model keeps the step
-//! as the mean and adds the trabecular oscillation as a random process with
-//! its own spectrum:
+//! as the mean and adds the trabecular zone's variation about it as a random
+//! process with its own spectrum:
 //!
 //! ```text
 //! ρ(x) = μ(x; m, t, σ, ρs, ρb) + g(x) ε(x),     y = ρ + ν,
 //! ```
 //!
-//! `ε` a second-order autoregression along the profile (the AR(2) spectrum
-//! is one resonance: its period about Tb.Th + Tb.Sp projected on the profile,
-//! its regularity, its contrast), `g(x) = Φ((x − e)/w)` its gate, switching on
-//! at the endosteal edge `e = m + t/2` over the blur's width `w`, and `ν` the
-//! scanner noise, a first-order autoregression (the reconstruction
-//! correlates neighbouring samples). The profile is Gaussian, and its
-//! negative log-likelihood, by a Kalman filter in `O(n)` ([`kalman`]),
-//! replaces the least-squares data term of the global methods: `m` and `t`
-//! enter through the mean (where the density steps) and through the
-//! covariance (where the texture switches on), so dense trabeculae cost
-//! little as texture but much as cortex.
+//! `ε` a second-order autoregression along the profile ([`Ar2`]): with
+//! complex poles one resonance (the marrow–trabecular oscillation, its period
+//! about Tb.Th + Tb.Sp projected on the profile), with real poles a density
+//! that wanders above and below `ρb` over its correlation length (the dense
+//! trabecular bone under a subchondral plate, denser than deeper down), or
+//! both a fast and a slow component. `g(x)` is its gate, switching on at the
+//! endosteal edge `e = m + t/2` over the blur's width `w`, and `ν` the
+//! scanner noise, also an AR(2) (the reconstruction's kernel correlates
+//! neighbouring samples; AR(1) and white noise are special cases). The
+//! profile is Gaussian, and its negative log-likelihood, by a Kalman filter
+//! in `O(n)` ([`kalman`]), replaces the least-squares data term of the global
+//! methods: `m` and `t` enter through the mean (where the density steps) and
+//! through the covariance (where the texture switches on), so dense
+//! trabeculae cost little as texture but much as cortex.
 //!
 //! The cost is scaled by the noise's long-run variance over the samples,
-//! `σn² (1 + φ)/(1 − φ) / (N M)`: without texture and with white noise it
-//! is the unweighted least-squares data term `1/(2NM) Σ r²`, and with
+//! `S∞ / (N M)` (`S∞ = Σ_h γ_h`): without texture and with white noise it is
+//! the unweighted least-squares data term `1/(2NM) Σ r²`, and with
 //! correlated noise its weight on the slowest variations (a constant offset)
 //! is still that of least squares, so the penalties' weights (relative to
 //! the data) and the solver's stopping tests keep their meaning. The
@@ -59,43 +62,37 @@ pub(crate) mod kalman;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use estimate::estimate;
+pub(crate) use estimate::{estimate, Fits};
 
-/// The scanner noise along a profile: a first-order autoregression of
-/// stationary variance `var` and lag-one correlation `phi`.
+/// A second-order autoregression along the profile,
+/// `z_j = a1 z_{j−1} + a2 z_{j−2} + η_j`, `η ~ N(0, s2)`: two complex poles
+/// are a resonance (an oscillation), two real poles a fast and a slow
+/// decay, `a2 = 0` an AR(1) and `a1 = a2 = 0` white noise.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Noise {
-    pub var: f64,
-    pub phi: f64,
-}
-
-/// The trabecular texture: `ε_j = a1 ε_{j−1} + a2 ε_{j−2} + η_j`,
-/// `η ~ N(0, s2)`; `s2 = 0` is no texture. In the cortex it has the
-/// relative amplitude `cortex` (`κ`, in `[0, 1]`: cortical pores).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Texture {
+pub struct Ar2 {
     pub a1: f64,
     pub a2: f64,
     pub s2: f64,
-    pub cortex: f64,
 }
 
-impl Texture {
-    /// No texture.
-    pub const OFF: Texture = Texture {
-        a1: 0.0,
-        a2: 0.0,
-        s2: 0.0,
-        cortex: 0.0,
-    };
+impl Ar2 {
+    /// The AR(2) of coefficients `a1`, `a2` and stationary variance `var`.
+    pub fn with_variance(a1: f64, a2: f64, var: f64) -> Ar2 {
+        Ar2 {
+            a1,
+            a2,
+            s2: var * (1.0 + a2) * ((1.0 - a2) * (1.0 - a2) - a1 * a1) / (1.0 - a2),
+        }
+    }
 
-    pub fn is_on(&self) -> bool {
-        self.s2 > 0.0
+    /// Its poles inside the unit circle.
+    pub fn is_stationary(&self) -> bool {
+        self.a2 > -1.0 && self.a2 + self.a1 < 1.0 && self.a2 - self.a1 < 1.0
     }
 
     /// The stationary variance and lag-one covariance `(γ0, γ1)`.
     pub fn stationary(&self) -> (f64, f64) {
-        if !self.is_on() {
+        if self.s2 <= 0.0 {
             return (0.0, 0.0);
         }
         let (a1, a2) = (self.a1, self.a2);
@@ -103,11 +100,44 @@ impl Texture {
         (g0, a1 * g0 / (1.0 - a2))
     }
 
+    /// The autocovariance at lags `0..n`.
+    pub fn acov(&self, n: usize) -> Vec<f64> {
+        let (g0, g1) = self.stationary();
+        let mut g = vec![g0, g1];
+        for k in 2..n {
+            g.push(self.a1 * g[k - 1] + self.a2 * g[k - 2]);
+        }
+        g.truncate(n);
+        g
+    }
+
+    /// The long-run variance `Σ_h γ_h = s2 / (1 − a1 − a2)²`.
+    pub fn long_run(&self) -> f64 {
+        if self.s2 > 0.0 {
+            self.s2 / (1.0 - self.a1 - self.a2).powi(2)
+        } else {
+            0.0
+        }
+    }
+
+    /// The correlation length (physical units, for samples `step` apart):
+    /// half the long-run variance over the variance, in lengths (`ℓ` for an
+    /// exponential correlation `e^{−|x|/ℓ}` sampled finely; near zero for a
+    /// regular oscillation, whose lobes cancel).
+    pub fn correlation_length(&self, step: f64) -> f64 {
+        let (g0, _) = self.stationary();
+        if g0 > 0.0 {
+            0.5 * self.long_run() / g0 * step
+        } else {
+            0.0
+        }
+    }
+
     /// The resonance's period (physical units, for samples `step` apart):
     /// `2π / ω0` for complex poles `r e^{±iω0}`; infinite for real poles.
     pub fn period(&self, step: f64) -> f64 {
         let disc = self.a1 * self.a1 + 4.0 * self.a2;
-        if !self.is_on() || disc >= 0.0 {
+        if self.s2 <= 0.0 || disc >= 0.0 {
             return f64::INFINITY;
         }
         let r = (-self.a2).sqrt();
@@ -115,9 +145,10 @@ impl Texture {
         2.0 * std::f64::consts::PI / omega * step
     }
 
-    /// The poles' largest modulus (towards 1: a regular oscillation).
+    /// The poles' largest modulus (towards 1: a regular oscillation, or a
+    /// slow decay).
     pub fn regularity(&self) -> f64 {
-        if !self.is_on() {
+        if self.s2 <= 0.0 {
             return 0.0;
         }
         let disc = self.a1 * self.a1 + 4.0 * self.a2;
@@ -127,6 +158,81 @@ impl Texture {
             let s = disc.sqrt();
             ((self.a1 + s) / 2.0).abs().max(((self.a1 - s) / 2.0).abs())
         }
+    }
+}
+
+/// The scanner noise along a profile: an AR(2), which can follow a
+/// reconstruction kernel (correlation high at one sample, then falling
+/// faster than an exponential); AR(1) and white noise are special cases.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Noise {
+    pub ar: Ar2,
+}
+
+impl Noise {
+    /// White noise of variance `var`.
+    pub fn white(var: f64) -> Noise {
+        Noise {
+            ar: Ar2 {
+                a1: 0.0,
+                a2: 0.0,
+                s2: var,
+            },
+        }
+    }
+
+    /// An AR(1) of variance `var` and lag-one correlation `phi`.
+    pub fn ar1(var: f64, phi: f64) -> Noise {
+        Noise {
+            ar: Ar2::with_variance(phi, 0.0, var),
+        }
+    }
+
+    /// The stationary variance.
+    pub fn var(&self) -> f64 {
+        self.ar.stationary().0
+    }
+
+    /// The lag-one correlation.
+    pub fn correlation(&self) -> f64 {
+        let (g0, g1) = self.ar.stationary();
+        if g0 > 0.0 {
+            g1 / g0
+        } else {
+            0.0
+        }
+    }
+
+    /// The long-run variance `Σ_h γ_h`.
+    pub fn long_run(&self) -> f64 {
+        self.ar.long_run()
+    }
+}
+
+/// The trabecular texture, an AR(2) (`s2 = 0` is no texture): a resonance
+/// (the marrow–trabecular oscillation) or real poles (a density that
+/// wanders slowly above and below the mean, as dense subchondral bone
+/// does), or both a fast and a slow component. In the cortex it has the
+/// relative amplitude `cortex` (`κ`, in `[0, 1]`: cortical pores).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Texture {
+    pub ar: Ar2,
+    pub cortex: f64,
+}
+
+impl Texture {
+    /// No texture.
+    pub const OFF: Texture = Texture {
+        ar: Ar2 {
+            a1: 0.0,
+            a2: 0.0,
+            s2: 0.0,
+        },
+        cortex: 0.0,
+    };
+
+    pub fn is_on(&self) -> bool {
+        self.ar.s2 > 0.0
     }
 }
 
@@ -162,12 +268,14 @@ impl SpectralModel {
         };
         crate::result::SpectralInfo {
             per_node: self.textures.len() > 1,
-            noise_sd: self.noise.var.sqrt(),
-            noise_correlation: self.noise.phi,
+            noise_sd: self.noise.var().sqrt(),
+            noise_correlation: self.noise.correlation(),
+            noise_length: self.noise.ar.correlation_length(step),
             texture_fraction: on.len() as f64 / self.textures.len().max(1) as f64,
-            texture_period: median(on.iter().map(|t| t.period(step)).filter(|p| p.is_finite()).collect()),
-            texture_regularity: median(on.iter().map(|t| t.regularity()).collect()),
-            texture_sd: median(on.iter().map(|t| t.stationary().0.sqrt()).collect()),
+            texture_period: median(on.iter().map(|t| t.ar.period(step)).filter(|p| p.is_finite()).collect()),
+            texture_regularity: median(on.iter().map(|t| t.ar.regularity()).collect()),
+            texture_length: median(on.iter().map(|t| t.ar.correlation_length(step)).collect()),
+            texture_sd: median(on.iter().map(|t| t.ar.stationary().0.sqrt()).collect()),
             texture_cortex: median(on.iter().map(|t| t.cortex).collect()),
         }
     }
@@ -175,15 +283,17 @@ impl SpectralModel {
     fn describe(&self, step: f64) -> String {
         let i = self.info(step);
         format!(
-            "noise sd {:.3}, correlation {:.3}; texture on {:.0}% of {} ({}), period {:.3}, regularity {:.3}, sd {:.3}, \
-             cortex {:.3}",
+            "noise sd {:.3}, correlation {:.3}, length {:.4}; texture on {:.0}% of {} ({}), period {:.3}, \
+             regularity {:.3}, length {:.4}, sd {:.3}, cortex {:.3}",
             i.noise_sd,
             i.noise_correlation,
+            i.noise_length,
             100.0 * i.texture_fraction,
             self.textures.len(),
             if i.per_node { "per node" } else { "per scan" },
             i.texture_period,
             i.texture_regularity,
+            i.texture_length,
             i.texture_sd,
             i.texture_cortex
         )

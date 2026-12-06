@@ -158,7 +158,7 @@ impl<'a> Problem<'a> {
     }
 
     /// The spectral data term's scale: the noise's long-run variance
-    /// `σn² (1 + φ)/(1 − φ)` over `N M`. With white noise and no texture the
+    /// `S∞ = Σ_h γ_h` over `N M`. With white noise and no texture the
     /// term is the unweighted least squares; with correlated noise its weight
     /// on the slowest variations (a constant offset) is still that of least
     /// squares, so the penalties' weights keep their meaning.

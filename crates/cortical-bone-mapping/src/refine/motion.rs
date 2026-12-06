@@ -18,7 +18,7 @@
 //!   nearest *moved* old vertex, with its warm `m` shifted by how much farther
 //!   inside it lies along that vertex's normal.
 
-use ndarray::{Array3, ArrayView3};
+use ndarray::ArrayView3;
 use rayon::prelude::*;
 
 use super::state::NodeState;
@@ -138,8 +138,9 @@ pub(super) fn move_vertices(
 
 /// Move the level set by `s` (per vertex, along the inward normal), keep
 /// `exclude` voxels outside, extract the new mesh and re-distance. Returns
-/// the new surface, the time spent per stage, and for every new vertex the
-/// nearest moved old vertex with how much further inside the new one lies.
+/// the new surface, the time spent per stage, for every new vertex the
+/// nearest moved old vertex with how much further inside the new one lies,
+/// and the voxels that changed side.
 pub(super) fn move_level_set(
     ls: &mut LevelSet,
     mesh: &Mesh,
@@ -147,13 +148,14 @@ pub(super) fn move_level_set(
     s: &[f64],
     exclude: Option<&ArrayView3<bool>>,
     timings: &mut Vec<(&'static str, f64)>,
-) -> (Extracted, Vec<(usize, f64)>) {
+) -> (Extracted, Vec<(usize, f64)>, usize) {
     let clock = std::time::Instant::now;
     let ta = clock();
     let width = mesh.mean_edge_length().max(1e-9);
-    let mut changed: Array3<bool> = ls.advance(&mesh.vertices, s, width, 8);
+    let (mut changed, mut flipped) = ls.advance(&mesh.vertices, s, width, 8);
     if let Some(e) = exclude {
-        ls.forbid(e, &mut changed);
+        // forbidden voxels were outside before the move
+        flipped = flipped.saturating_sub(ls.forbid(e, &mut changed));
     }
     timings.push(("level set: advance", ta.elapsed().as_secs_f64()));
     let te = clock();
@@ -187,5 +189,5 @@ pub(super) fn move_level_set(
             .collect::<Vec<_>>()
             .join(", ")
     );
-    (e, map)
+    (e, map, flipped)
 }

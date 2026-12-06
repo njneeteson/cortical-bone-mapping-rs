@@ -35,8 +35,9 @@ Writes examples/results/hrpqct_periarticular.json and the
 examples/images/hrpqct_periarticular_* figures: per method, six sections
 (three coronal, three sagittal) where the masks
 disagree most, each as the provided masks, the refined masks and the
-disagreement over the image; and the refined surfaces with those sections
-in 3D.
+disagreement over the image; the refined surfaces with those sections
+in 3D; and each refinement's convergence, fit by fit (also saved per
+method as ``history`` in the results).
 
     python examples/hrpqct_periarticular.py /path/to/TRIKNEE_folder TRIKNEE_22_TR_1
     python examples/hrpqct_periarticular.py ... --redraw   # from the last run, if the code is unchanged
@@ -176,7 +177,8 @@ def for_figures(img, sp, ref, region, runs):
     box = region_box(region, sp)
     shift = np.array([s.start for s in box]) * np.array(sp)
     return dict(img=img[box], spacing=sp, ref=ref[box], region=region[box],
-                runs={m: dict(labels=v["labels"][box], surface=(v["surface"][0] - shift, v["surface"][1]))
+                runs={m: dict(labels=v["labels"][box], surface=(v["surface"][0] - shift, v["surface"][1]),
+                              history=v["row"]["history"])
                       for m, v in runs.items()})
 
 
@@ -195,6 +197,7 @@ def run_method(method, img, starts, tib, sp, ref_lab, region):
     if "spectral" in rr.result.info:
         row["spectral"] = rr.result.info["spectral"]
     print(method, row, flush=True)
+    row["history"] = [{k: (round(v, 6) if isinstance(v, float) else v) for k, v in h.items()} for h in rr.history]
     return dict(row=row, labels=lab, surface=(rr.result.surface_vertices, rr.result.surface_faces))
 
 
@@ -322,12 +325,38 @@ METHOD_LABELS = {"regularized": "1D regularised, step", "spectral": "1D regulari
                  "spectral-node": "1D regularised, spectral per node"}
 
 
+def fig_convergence(d, plt):
+    """Per method and fit: the displacement it implies (RMS and the largest
+    regional RMS) against the tolerances, the mask's change in the move that
+    followed, and the fit's iterations."""
+    vox = min(d["spacing"])
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.2), layout="constrained")
+    for method in METHODS:
+        h = d["runs"][method]["history"]
+        k = np.arange(len(h))
+        line, = axes[0].plot(k, [e["rms_displacement"] / vox for e in h], "o-", label=METHOD_LABELS[method])
+        axes[0].plot(k, [e["max_regional_rms"] / vox for e in h], "s--", color=line.get_color(), alpha=0.6)
+        moved = [e["mask_change"] for e in h[:-1]]
+        axes[1].plot(k[:-1], moved, "o-", color=line.get_color())
+        axes[2].plot(k, [e["fit_iterations"] for e in h], "o-", color=line.get_color())
+    axes[0].axhline(0.1, color="k", lw=0.8, ls=":")
+    axes[0].axhline(0.2, color="k", lw=0.8, ls="--")
+    axes[0].set(yscale="log", xlabel="fit", ylabel="displacement implied (voxels)",
+                title="RMS (solid) and largest regional RMS (dashed);\ntolerances 0.1 and 0.2 voxel")
+    axes[0].legend(fontsize=8)
+    axes[1].set(yscale="log", xlabel="move after fit", ylabel="mask change (voxels)",
+                title="voxels that changed side, as a mean depth\nover the surface")
+    axes[2].set(xlabel="fit", ylabel="Gauss–Newton iterations", title="the fit's iterations")
+    save(fig, "hrpqct_periarticular_convergence.png")
+
+
 def draw(d):
     plt = style()
     secs = sections(d)
     for method in METHODS:
         fig_sections(d, method, secs, plt)
     fig_context(d, secs, plt)
+    fig_convergence(d, plt)
 
 
 def main():

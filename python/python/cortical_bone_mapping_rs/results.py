@@ -33,7 +33,13 @@ class CbmResult:
     psf
         PSF used or estimated (``sigma="psf"/"estimate_psf"``), else ``None``.
     info
-        Diagnostics: iterations, costs, convergence, timings (seconds).
+        Diagnostics: iterations, costs, convergence, timings (seconds), and
+        with the spectral profile model ``spectral``: the noise's
+        ``noise_sd``, ``noise_correlation`` (lag one) and ``noise_length``
+        (correlation length), the fraction of textures that are on
+        (``texture_fraction``), and over those the median
+        ``texture_period`` (resonances only), ``texture_regularity``,
+        ``texture_length``, ``texture_sd`` and ``texture_cortex``.
     profile_x, profiles
         Sample positions and sampled profiles (``keep_profiles=True``).
     volumetric
@@ -183,7 +189,13 @@ class RefineResult:
         One dict per fit (``history[k]`` is the fit on ``surfaces[k]``): the
         RMS/max displacement it implies, mean thickness and residual, the
         number of fittable and still-moving (not frozen) nodes, untrusted
-        fits, whether it was a full fit and whether its solve converged.
+        fits, whether it was a full fit, whether its solve converged and in
+        how many iterations (``fit_iterations``), the seconds since the start
+        (``elapsed``), the spectral model's estimates (``spectral``, as in
+        ``result.info``), and for the move that followed it the voxels that
+        changed side (``flipped_voxels``) and their mean depth over the
+        surface in voxels (``mask_change``; level set only, 0 for the last
+        fit).
     surfaces
         The input surface and the surface after every move
         (``keep_history``).

@@ -27,17 +27,21 @@ use crate::volume::Geometry;
 pub struct SpectralInfo {
     /// One texture per node (else one for the scan).
     pub per_node: bool,
-    /// The scanner noise's standard deviation and lag-one correlation along
-    /// the profiles.
+    /// The scanner noise's standard deviation, lag-one correlation and
+    /// correlation length (physical units; half its long-run variance over
+    /// its variance, in lengths) along the profiles.
     pub noise_sd: f64,
     pub noise_correlation: f64,
+    pub noise_length: f64,
     /// Fraction of textures estimated above the noise (the rest are off).
     pub texture_fraction: f64,
     /// Median over the textures that are on: the resonance's period
-    /// (physical units, along the profile), the poles' modulus (regularity)
-    /// and the texture's standard deviation.
+    /// (physical units, along the profile; over the resonances only), the
+    /// poles' largest modulus (regularity), the correlation length (physical
+    /// units, as the noise's) and the texture's standard deviation.
     pub texture_period: f64,
     pub texture_regularity: f64,
+    pub texture_length: f64,
     pub texture_sd: f64,
     /// Median over the textures that are on: the cortex's texture amplitude
     /// relative to the trabeculae's (`κ`, in `[0, 1]`).
@@ -63,6 +67,8 @@ pub struct FitInfo {
     pub edge_stop: bool,
     /// The spectral model's estimates (spectral profile model only).
     pub spectral: Option<SpectralInfo>,
+    /// The spectral model itself, for refinement to hold across a pass.
+    pub(crate) spectral_model: Option<crate::fit::spectral::SpectralModel>,
     /// Wall time per stage (seconds).
     pub timings: Vec<(String, f64)>,
 }

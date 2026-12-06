@@ -72,14 +72,16 @@ definitions.
 
 The regularised and multigrid methods can fit the spectral profile model
 instead of least squares (extension). It keeps the step model as the mean,
-and models the trabecular zone's fluctuation between bone and marrow and the
-scanner's correlated noise as the profile's covariance, so trabeculae can be
-explained as texture rather than as cortex:
+and models the trabecular zone's variation about it (the oscillation
+between bone and marrow, or a density that wanders slowly, as dense
+subchondral bone does) and the scanner's correlated noise as the profile's
+covariance, so dense trabeculae can be explained as texture rather than as
+cortex:
 
 ```python
 res = cbm.cortical_bone_mapping(image, mask, spacing, method="regularized",
                                 profile_model="spectral")
-res.info["spectral"]   # noise SD and correlation; texture period, regularity, SD
+res.info["spectral"]   # noise SD, correlation, length; texture period, length, SD
 ```
 
 - The noise and the texture are fitted to each scan from the start's
@@ -87,14 +89,20 @@ res.info["spectral"]   # noise SD and correlation; texture period, regularity, S
   texture for the scan, `"node"` one per node, pooled over `reg_sigma`.
 - The smoothing and curvature penalties work as with the step model, with
   the same weights.
-- `residual_boost` does not apply: the covariance weights the samples.
+- `residual_boost` and `profile_smoothing` do not apply: the covariance
+  weights the samples and models the noise's correlation (the cortical
+  density is still measured on the smoothed profiles).
+- In refinement the noise and texture are held through a pass, like the
+  cortical density and the blur, and re-estimated between passes.
 - It costs about twice the regularised method's time and no extra memory
   ([benchmarks](../benchmarks.md)).
-- Check `res.info["spectral"]["texture_fraction"]`: on the HR-pQCT scan of
-  the examples the texture is off, and the gain comes from the correlated
-  noise alone; on clinical CT it is off by design.
-  [The spectral profile model](../spectral.md) explains the model, with
-  figures from real profiles, and its current limits.
+- Check `res.info["spectral"]`: `texture_fraction` (how much of the scan has
+  a texture), and the texture's `texture_period` (a resonance) or
+  `texture_length` (a slowly wandering density). On the HR-pQCT scan of the
+  examples the texture is on; on clinical CT, where trabeculae are not
+  resolved, it is mostly off, and the model is the step model with
+  correlated noise. [The spectral profile model](../spectral.md) explains the model,
+  with figures from real profiles, and its current limits.
 
 [Method: spectral profile model](../method.md#spectral-profile-model) gives
 the model and its estimation.

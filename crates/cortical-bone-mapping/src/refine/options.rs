@@ -152,6 +152,20 @@ pub struct IterationStats {
     /// Largest regional displacement RMS (see
     /// [`RefineOptions::region_radius`]).
     pub max_regional_rms: f64,
+    /// The fit's Gauss–Newton iterations.
+    pub fit_iterations: usize,
+    /// The spectral model's estimates of this fit (spectral profile model).
+    pub spectral: Option<crate::result::SpectralInfo>,
+    /// Seconds since refinement started, when the fit was measured.
+    pub elapsed: f64,
+    /// Image voxels that changed side (inside to outside or back) in the
+    /// move after this fit (level set only; 0 for the last fit).
+    pub flipped_voxels: usize,
+    /// Their mean depth over the surface, in voxels: flipped voxels × voxel
+    /// volume / (surface area × smallest spacing). Free of the surface's size
+    /// and of units: 1 is a whole layer of voxels; below about 0.1 the mask
+    /// has nearly stopped changing.
+    pub mask_change: f64,
 }
 
 pub struct RefineResult {

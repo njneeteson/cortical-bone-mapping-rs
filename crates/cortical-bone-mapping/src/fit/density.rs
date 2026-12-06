@@ -19,7 +19,11 @@
 //!   the median of those samples, and `ρc` is the median over nodes; this is
 //!   repeated once with the new `ρc`. It measures the *apparent* cortical
 //!   density, including sub-resolution porosity, which is what a
-//!   uniform-cortex model sees. Treece & Gee (2015) measure cortical density
+//!   uniform-cortex model sees. It is measured on the profiles as the options
+//!   sample them (smoothed, if asked), whatever the profile model: the
+//!   spectral model fits unsmoothed profiles, whose noisier maxima would
+//!   start the estimate too high (on TR_1 two rounds went 1027, 930, 866
+//!   unsmoothed, against 768, 759, 754 smoothed). Treece & Gee (2015) measure cortical density
 //!   from the data by a different procedure; this one is a simple, robust
 //!   stand-in, not a reproduction of theirs;
 //! * **profile maximum**: per node, the maximum of its (smoothed) profile, as
@@ -60,9 +64,13 @@ use crate::util::quantile;
 /// [`RhoCMode::ProfileMax`]. Per-node densities are handled by scaling each
 /// profile to the common `ρc`: the model is linear in `(ρs, ρc, ρb)`, so `m`,
 /// `t`, `σ` are unchanged and `ρs`, `ρb` (and the residual) scale back after
-/// the fit. `given` overrides the fixed or estimated value.
+/// the fit. `given` overrides the fixed or estimated value. `measure`, if
+/// given, is what the density is measured on (the profiles smoothed as the
+/// options ask, when the fit itself uses them unsmoothed: the spectral
+/// model), so that `ρc` does not depend on the profile model.
 pub(crate) fn cortical_density(
     profiles: &mut Profiles,
+    measure: Option<&Profiles>,
     x: &[f64],
     weights: &[f64],
     given: Option<f64>,
@@ -73,8 +81,9 @@ pub(crate) fn cortical_density(
         RhoCMode::Estimate => match given {
             Some(rc) => (rc, None),
             None => {
+                let on = measure.unwrap_or(profiles);
                 let data = Data {
-                    profiles,
+                    profiles: on,
                     x,
                     weights,
                     rho_c: 0.0,
@@ -82,11 +91,11 @@ pub(crate) fn cortical_density(
                     solver: global_settings(o),
                     spectral: None,
                 };
-                (estimate_rho_c(&data, profile_maxima(profiles)), None)
+                (estimate_rho_c(&data, profile_maxima(on)), None)
             }
         },
         RhoCMode::ProfileMax => {
-            let mx = profile_maxima(profiles);
+            let mx = profile_maxima(measure.unwrap_or(profiles));
             let rc = quantile(mx.clone(), 0.5);
             if !(rc > 0.0) {
                 return Err(Error::InvalidOption("profile maxima are not positive".into()));

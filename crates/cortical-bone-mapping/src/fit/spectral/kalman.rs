@@ -1,15 +1,17 @@
 //! One profile's negative log-likelihood under the spectral model, by a
 //! Kalman filter, with its gradient and a generalised Gauss–Newton block.
 //!
-//! State `s_j = (ε_j, ε_{j−1}, ν_j)`: the trabecular texture (AR(2)) and the
-//! scanner noise (AR(1)); transition and process noise
+//! State `s_j = (ε_j, ε_{j−1}, ν_j, ν_{j−1})`: the trabecular texture and
+//! the scanner noise, both AR(2) ([`super::Ar2`]); transition and process
+//! noise
 //!
 //! ```text
-//! F = [[a1, a2, 0], [1, 0, 0], [0, 0, φ]],   Q = diag(s², 0, σn² (1 − φ²)),
+//! F = [[a1, a2, 0, 0], [1, 0, 0, 0], [0, 0, b1, b2], [0, 0, 1, 0]],
+//! Q = diag(s², 0, sn², 0),
 //! ```
 //!
 //! started from their stationary distribution. Observation
-//! `y_j − μ_j = h_jᵀ s_j`, `h_j = (g_j, 0, 1)`, with the texture's amplitude
+//! `y_j − μ_j = h_jᵀ s_j`, `h_j = (g_j, 0, 1, 0)`, with the texture's amplitude
 //!
 //! ```text
 //! g(x) = κ Φ((x − p)/w) + (1 − κ) Φ((x − e)/w),   p = m − t/2,  e = m + t/2:
@@ -70,16 +72,44 @@ impl Num for Dual {
 pub(crate) struct Step<S> {
     pub v: S,
     pub s: S,
-    pub k: [S; 3],
+    pub k: [S; 4],
     pub g: S,
     /// `S°_j`.
     pub s_noise: f64,
 }
 
-/// The transition `F` of the texture and noise.
+/// The transition `F` of the texture and the noise (module documentation).
+#[derive(Clone, Copy)]
+struct Transition {
+    a: [f64; 2],
+    b: [f64; 2],
+}
+
+impl Transition {
+    fn new(tex: &Texture, noise: &Noise) -> Self {
+        Transition {
+            a: [tex.ar.a1, tex.ar.a2],
+            b: [noise.ar.a1, noise.ar.a2],
+        }
+    }
+
+    /// `F x`.
+    #[inline]
+    fn apply<S: Num>(&self, x: [S; 4]) -> [S; 4] {
+        [
+            x[0] * self.a[0] + x[1] * self.a[1],
+            x[0],
+            x[2] * self.b[0] + x[3] * self.b[1],
+            x[2],
+        ]
+    }
+}
+
+/// A 2×2 stationary covariance block `[[γ0, γ1], [γ1, γ0]]`.
 #[inline]
-fn transition(tex: &Texture, noise: &Noise) -> [[f64; 3]; 3] {
-    [[tex.a1, tex.a2, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, noise.phi]]
+fn block(ar: &super::Ar2) -> [[f64; 2]; 2] {
+    let (g0, g1) = ar.stationary();
+    [[g0, g1], [g1, g0]]
 }
 
 /// Run the filter over `n` samples: `resid(j)` is `y_j − μ_j`, `gate(j)` the
@@ -94,52 +124,58 @@ pub(crate) fn filter<S: Num>(
     noise: &Noise,
     mut each: impl FnMut(usize, Step<S>),
 ) {
-    let f = transition(tex, noise);
-    let q = [tex.s2, 0.0, noise.var * (1.0 - noise.phi * noise.phi)];
-    let (g0, g1) = tex.stationary();
+    let f = Transition::new(tex, noise);
+    let q = [tex.ar.s2, 0.0, noise.ar.s2, 0.0];
     let z = S::c(0.0);
-    let mut s = [z; 3];
-    let mut p = [
-        [S::c(g0), S::c(g1), z],
-        [S::c(g1), S::c(g0), z],
-        [z, z, S::c(noise.var)],
-    ];
-    // the noise alone: its prior variance (observed exactly at a sample)
-    let mut pn = noise.var;
+    let (bt, bn) = (block(&tex.ar), block(&noise.ar));
+    let mut s = [z; 4];
+    let mut p = [[z; 4]; 4];
+    for a in 0..2 {
+        for b in 0..2 {
+            p[a][b] = S::c(bt[a][b]);
+            p[2 + a][2 + b] = S::c(bn[a][b]);
+        }
+    }
+    // the noise alone, observed exactly at every sample with data
+    let fnoise = |x: [f64; 2]| [x[0] * noise.ar.a1 + x[1] * noise.ar.a2, x[0]];
+    let mut pn = bn;
     for j in 0..n {
         if j > 0 {
             // predict: s ← F s, P ← F P Fᵀ + Q
-            let sp = [s[0] * f[0][0] + s[1] * f[0][1], s[0], s[2] * f[2][2]];
-            s = sp;
-            let mut fp = [[z; 3]; 3];
-            for (a, row) in fp.iter_mut().enumerate() {
-                for (b, x) in row.iter_mut().enumerate() {
-                    *x = p[0][b] * f[a][0] + p[1][b] * f[a][1] + p[2][b] * f[a][2];
+            s = f.apply(s);
+            let mut fp = [[z; 4]; 4];
+            for b in 0..4 {
+                let col = f.apply([p[0][b], p[1][b], p[2][b], p[3][b]]);
+                for a in 0..4 {
+                    fp[a][b] = col[a];
                 }
             }
-            for a in 0..3 {
-                for b in 0..3 {
-                    p[a][b] = fp[a][0] * f[b][0] + fp[a][1] * f[b][1] + fp[a][2] * f[b][2];
-                }
+            for a in 0..4 {
+                p[a] = f.apply(fp[a]);
                 p[a][a] = p[a][a] + S::c(q[a]);
             }
-            pn = noise.phi * noise.phi * pn + q[2];
+            let c0 = fnoise([pn[0][0], pn[1][0]]);
+            let c1 = fnoise([pn[0][1], pn[1][1]]);
+            let r0 = fnoise([c0[0], c1[0]]);
+            let r1 = fnoise([c0[1], c1[1]]);
+            pn = [[r0[0] + noise.ar.s2, r0[1]], [r1[0], r1[1]]];
         }
         if !obs(j) {
             continue;
         }
         let g = gate(j);
-        // P h with h = (g, 0, 1)
-        let ph = [p[0][0] * g + p[0][2], p[1][0] * g + p[1][2], p[2][0] * g + p[2][2]];
+        // P h with h = (g, 0, 1, 0)
+        let ph: [S; 4] = std::array::from_fn(|a| p[a][0] * g + p[a][2]);
         let sv = ph[0] * g + ph[2];
         let v = S::c(resid(j)) - (s[0] * g + s[2]);
-        let k = [ph[0] / sv, ph[1] / sv, ph[2] / sv];
-        for a in 0..3 {
+        let k: [S; 4] = std::array::from_fn(|a| ph[a] / sv);
+        for a in 0..4 {
             s[a] = s[a] + k[a] * v;
-            for b in 0..3 {
+            for b in 0..4 {
                 p[a][b] = p[a][b] - ph[a] * ph[b] / sv;
             }
         }
+        let s_noise = pn[0][0];
         each(
             j,
             Step {
@@ -147,10 +183,12 @@ pub(crate) fn filter<S: Num>(
                 s: sv,
                 k,
                 g,
-                s_noise: pn,
+                s_noise,
             },
         );
-        pn = 0.0;
+        // the noise alone: ν_j known exactly
+        let k1 = pn[1][0] / s_noise;
+        pn = [[0.0, 0.0], [0.0, pn[1][1] - k1 * pn[0][1]]];
     }
 }
 
@@ -214,7 +252,7 @@ impl Profile<'_> {
     /// and the generalised Gauss–Newton block (packed 5×5).
     pub fn terms(&self) -> (f64, [f64; NPARAM], [f64; 15]) {
         let n = self.x.len();
-        let f = transition(self.tex, self.noise);
+        let f = Transition::new(self.tex, self.noise);
         // derivatives of the mean: μ_j and ∂μ_j/∂p at the observed samples
         let mut mu = vec![0.0; n];
         let mut dmu = vec![[0.0; NPARAM]; n];
@@ -228,8 +266,8 @@ impl Profile<'_> {
         let mut dcg = [0.0; 2];
         let mut grad = [0.0; NPARAM];
         let mut block = [0.0; 15];
-        // ∂ŝ/∂p (3 × 5), propagated by F between observed samples
-        let mut ds = [[0.0; NPARAM]; 3];
+        // ∂ŝ/∂p (4 × 5), propagated by F between observed samples
+        let mut ds = [[0.0; NPARAM]; 4];
         let mut last = 0usize;
         filter::<Dual>(
             n,
@@ -240,13 +278,12 @@ impl Profile<'_> {
             self.noise,
             |j, st| {
                 for _ in last..j {
-                    let mut nd = [[0.0; NPARAM]; 3];
                     for c in 0..NPARAM {
-                        nd[0][c] = f[0][0] * ds[0][c] + f[0][1] * ds[1][c];
-                        nd[1][c] = ds[0][c];
-                        nd[2][c] = f[2][2] * ds[2][c];
+                        let col = f.apply([ds[0][c], ds[1][c], ds[2][c], ds[3][c]]);
+                        for (a, row) in ds.iter_mut().enumerate() {
+                            row[c] = col[a];
+                        }
                     }
-                    ds = nd;
                 }
                 last = j;
                 let (v, s) = (st.v.v, st.s.v);

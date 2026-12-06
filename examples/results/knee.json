@@ -1,8 +1,8 @@
 {
   "provenance": {
-    "source_hash": "926937682c780507",
-    "commit": "22b0a46",
-    "uncommitted_changes": false,
+    "source_hash": "f10ecaea1ea67c5b",
+    "commit": "d0829f8",
+    "uncommitted_changes": true,
     "version": "0.1.0",
     "date": "2026-12-05",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
@@ -122,7 +122,7 @@
   ],
   "methods": {
     "local": {
-      "time_s": 97.71919510001317,
+      "time_s": 95.55922679998912,
       "bones": {
         "right patella": {
           "moves": 14,
@@ -207,7 +207,7 @@
       }
     },
     "multigrid": {
-      "time_s": 563.5472885000054,
+      "time_s": 531.5765060000122,
       "bones": {
         "right patella": {
           "moves": 13,
@@ -292,7 +292,7 @@
       }
     },
     "regularized": {
-      "time_s": 615.6543421000242,
+      "time_s": 578.233327700058,
       "bones": {
         "right patella": {
           "moves": 5,
@@ -377,24 +377,26 @@
       }
     },
     "spectral": {
-      "time_s": 856.8540497999638,
+      "time_s": 1130.104847599985,
       "bones": {
         "right patella": {
           "moves": 5,
           "converged": true,
-          "nodes": 13648,
+          "nodes": 13226,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.844213776029128,
-          "thickness_p5_mm": 0.14750959215125373,
-          "thickness_p95_mm": 3.307614128677005,
-          "bone_outside_cm3": 1.0064957375737296,
+          "thickness_median_mm": 1.0420025185193378,
+          "thickness_p5_mm": 0.40679097182836244,
+          "thickness_p95_mm": 2.8444367414596914,
+          "bone_outside_cm3": 1.4384931200784508,
           "spectral": {
             "per_node": false,
-            "noise_sd": 67.81568299242741,
-            "noise_correlation": 0.95,
+            "noise_sd": 33.40324990346207,
+            "noise_correlation": 0.8788313485843618,
+            "noise_length": 1.0625118189074028,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
+            "texture_length": NaN,
             "texture_sd": NaN,
             "texture_cortex": NaN
           }
@@ -402,19 +404,21 @@
         "left patella": {
           "moves": 5,
           "converged": true,
-          "nodes": 14236,
+          "nodes": 13710,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8371030483295594,
-          "thickness_p5_mm": 0.15055372912967163,
-          "thickness_p95_mm": 3.0435862060601555,
-          "bone_outside_cm3": 0.8761562580297714,
+          "thickness_median_mm": 1.1570469760948368,
+          "thickness_p5_mm": 0.39317181706363147,
+          "thickness_p95_mm": 2.5741277186855984,
+          "bone_outside_cm3": 1.531554979712271,
           "spectral": {
             "per_node": false,
-            "noise_sd": 54.88033239342519,
-            "noise_correlation": 0.9493915300767898,
+            "noise_sd": 40.083887143868836,
+            "noise_correlation": 0.7989807591701626,
+            "noise_length": 0.4918985758584838,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
+            "texture_length": NaN,
             "texture_sd": NaN,
             "texture_cortex": NaN
           }
@@ -422,19 +426,21 @@
         "right fibula": {
           "moves": 4,
           "converged": true,
-          "nodes": 16787,
+          "nodes": 16717,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.7573777687943606,
-          "thickness_p5_mm": 0.24710352812506772,
-          "thickness_p95_mm": 2.770276586632054,
-          "bone_outside_cm3": 0.24560928295403067,
+          "thickness_median_mm": 0.8398221941499333,
+          "thickness_p5_mm": 0.36410061444707675,
+          "thickness_p95_mm": 2.590950380606941,
+          "bone_outside_cm3": 0.28896764937433317,
           "spectral": {
             "per_node": false,
-            "noise_sd": 53.284475445283476,
-            "noise_correlation": 0.95,
+            "noise_sd": 25.31558851946456,
+            "noise_correlation": 0.8811827443945073,
+            "noise_length": 0.6209932928628299,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
+            "texture_length": NaN,
             "texture_sd": NaN,
             "texture_cortex": NaN
           }
@@ -442,79 +448,87 @@
         "left fibula": {
           "moves": 4,
           "converged": true,
-          "nodes": 18061,
+          "nodes": 18005,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8792630858739987,
-          "thickness_p5_mm": 0.3172346449374524,
-          "thickness_p95_mm": 3.031572778599535,
-          "bone_outside_cm3": 0.5652450451622364,
+          "thickness_median_mm": 0.953051826747255,
+          "thickness_p5_mm": 0.3765187235446576,
+          "thickness_p95_mm": 2.9768338510776062,
+          "bone_outside_cm3": 0.6791929471570558,
           "spectral": {
             "per_node": false,
-            "noise_sd": 126.41191641431196,
-            "noise_correlation": 0.7752448575602785,
+            "noise_sd": 58.070661314620345,
+            "noise_correlation": 0.42773975944063086,
+            "noise_length": 0.1478636830812444,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
+            "texture_length": NaN,
             "texture_sd": NaN,
             "texture_cortex": NaN
           }
         },
         "right tibia": {
-          "moves": 6,
+          "moves": 5,
           "converged": true,
-          "nodes": 65917,
+          "nodes": 65667,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.6978233143179313,
-          "thickness_p5_mm": 0.13239319567144575,
-          "thickness_p95_mm": 3.0588497660244944,
-          "bone_outside_cm3": 2.547568407475823,
+          "thickness_median_mm": 0.8436742016754021,
+          "thickness_p5_mm": 0.19267905027563023,
+          "thickness_p95_mm": 3.2138155536033834,
+          "bone_outside_cm3": 2.38127320943698,
           "spectral": {
             "per_node": false,
-            "noise_sd": 52.13594053005021,
-            "noise_correlation": 0.9221802457429076,
-            "texture_fraction": 0.0,
-            "texture_period": NaN,
-            "texture_regularity": NaN,
-            "texture_sd": NaN,
-            "texture_cortex": NaN
+            "noise_sd": 34.9692683308245,
+            "noise_correlation": 0.8257347211140272,
+            "noise_length": 0.6322761684100326,
+            "texture_fraction": 1.0,
+            "texture_period": 5.376385044912856,
+            "texture_regularity": 0.9657940046110839,
+            "texture_length": 0.19812289705308458,
+            "texture_sd": 43.880687281912834,
+            "texture_cortex": 1.0
           }
         },
         "left tibia": {
-          "moves": 8,
+          "moves": 14,
           "converged": true,
-          "nodes": 71387,
+          "nodes": 70233,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.7528672577064544,
-          "thickness_p5_mm": 0.14634206871634353,
-          "thickness_p95_mm": 3.1477028086398118,
-          "bone_outside_cm3": 3.648183525815575,
+          "thickness_median_mm": 0.9427077802227548,
+          "thickness_p5_mm": 0.17919880906729263,
+          "thickness_p95_mm": 3.2963918278473865,
+          "bone_outside_cm3": 4.628505615367293,
           "spectral": {
             "per_node": false,
-            "noise_sd": 57.382710054704724,
-            "noise_correlation": 0.95,
+            "noise_sd": 30.3644229420922,
+            "noise_correlation": 0.8463028999056985,
+            "noise_length": 0.7209468775488787,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
+            "texture_length": NaN,
             "texture_sd": NaN,
             "texture_cortex": NaN
           }
         },
         "left femur": {
-          "moves": 10,
+          "moves": 6,
           "converged": true,
-          "nodes": 76685,
+          "nodes": 76427,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.49105597152632424,
-          "thickness_p5_mm": 0.17822949947522346,
-          "thickness_p95_mm": 2.206232766911826,
-          "bone_outside_cm3": 2.682931112397743,
+          "thickness_median_mm": 0.5156358688057139,
+          "thickness_p5_mm": 0.20426000461341792,
+          "thickness_p95_mm": 2.256982301614653,
+          "bone_outside_cm3": 2.4727487873724963,
           "spectral": {
             "per_node": false,
-            "noise_sd": 70.20840995685957,
-            "noise_correlation": 0.95,
+            "noise_sd": 59.86099515348223,
+            "noise_correlation": 0.9188054541601298,
+            "noise_length": 1.7958744541634226,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
+            "texture_length": NaN,
             "texture_sd": NaN,
             "texture_cortex": NaN
           }
@@ -522,19 +536,21 @@
         "right femur": {
           "moves": 5,
           "converged": true,
-          "nodes": 82657,
+          "nodes": 82460,
           "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.4458505754745385,
-          "thickness_p5_mm": 0.17957300633137507,
-          "thickness_p95_mm": 2.439376198571658,
-          "bone_outside_cm3": 1.619064853402028,
+          "thickness_median_mm": 0.4803592728306909,
+          "thickness_p5_mm": 0.22886332197451056,
+          "thickness_p95_mm": 2.5471266165935793,
+          "bone_outside_cm3": 1.5767640081139278,
           "spectral": {
             "per_node": false,
-            "noise_sd": 79.51936839786651,
-            "noise_correlation": 0.95,
+            "noise_sd": 53.35862840685272,
+            "noise_correlation": 0.9035041041069864,
+            "noise_length": 1.336517016012103,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
+            "texture_length": NaN,
             "texture_sd": NaN,
             "texture_cortex": NaN
           }
@@ -542,7 +558,7 @@
       }
     },
     "volumetric": {
-      "time_s": 755.0017371000722,
+      "time_s": 726.291247599991,
       "bones": {
         "right patella": {
           "moves": 5,

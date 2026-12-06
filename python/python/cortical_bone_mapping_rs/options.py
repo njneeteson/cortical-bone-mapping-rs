@@ -55,6 +55,9 @@ class Options:
         the middle instead of running out through the far side.
     profile_smoothing
         1D Gaussian smoothing of each profile (standard deviation in samples).
+        Not applied with ``profile_model="spectral"``, whose covariance
+        models the noise's correlation (smoothing would distort the spectrum
+        it estimates).
     normal_constraint, normal_axis
         ``"none"``, ``"in_plane"`` (project normals into the plane
         perpendicular to ``normal_axis``, e.g. transverse plane of a long bone)
@@ -96,14 +99,16 @@ class Options:
         The data term of the global methods (``"regularized"``,
         ``"multigrid"``): ``"step"`` (default; the blurred three-level step
         with white noise, least squares) or ``"spectral"`` (extension: the
-        step as the mean, and the trabecular zone's oscillation and the
-        scanner's correlated noise as its covariance; the Gaussian
+        step as the mean, and the trabecular zone's variation about it (an
+        oscillation between bone and marrow, or a density that wanders
+        slowly, as dense subchondral bone does) and the scanner's correlated
+        noise, both second-order autoregressions, as its covariance; the Gaussian
         likelihood by a Kalman filter). The spectral model keeps the
         smoothing and curvature penalties; ``residual_boost`` does not apply
         to it. Its estimates are in ``result.info["spectral"]``.
     spectral_texture
-        Where the spectral model's texture (the trabecular oscillation's
-        period, regularity and contrast) is estimated from the start's
+        Where the spectral model's texture (its spectrum: a period or a
+        correlation length, and its contrast) is estimated from the start's
         residuals: ``"scan"`` (default, one for the scan) or ``"node"`` (one
         per node, pooled over its neighbours within ``reg_sigma``, or the
         multigrid's finest spacing). Either way it is fitted to the scan,

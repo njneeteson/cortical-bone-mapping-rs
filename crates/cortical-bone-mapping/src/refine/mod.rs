@@ -435,6 +435,11 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             fit_converged: !result.info.budget_exhausted,
             untrusted: fit_moving.iter().filter(|&&k| !trusted[k]).count(),
             max_regional_rms: regional,
+            fit_iterations: result.info.iterations,
+            spectral: result.info.spectral,
+            elapsed: self.t0.elapsed().as_secs_f64(),
+            flipped_voxels: 0,
+            mask_change: 0.0,
         };
         self.clock.since("displacements", ts);
         self.report(&stats);
@@ -561,7 +566,20 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
         }
         if let Some(ls) = self.level_set.as_mut() {
             let mut stages = Vec::new();
-            let (e, map) = move_level_set(ls, &self.mesh, &m.outward, &m.s, self.inp.exclude.as_ref(), &mut stages);
+            let (e, map, flipped) =
+                move_level_set(ls, &self.mesh, &m.outward, &m.s, self.inp.exclude.as_ref(), &mut stages);
+            let g = &options.geometry;
+            let voxel = g.spacing.iter().product::<f64>();
+            let change = flipped as f64 * voxel / (self.mesh.area().max(f64::MIN_POSITIVE) * g.min_spacing());
+            if let Some(h) = self.history.last_mut() {
+                h.flipped_voxels = flipped;
+                h.mask_change = change;
+            }
+            log::debug!(
+                "{}: move {}: {flipped} voxels changed side, mask change {change:.3} voxels",
+                self.tag,
+                self.moves + 1
+            );
             for (name, t) in stages {
                 add_timing(&mut self.clock.0, name, t);
             }
