@@ -200,6 +200,8 @@ fn history_list<'py>(py: Python<'py>, history: &[cbm::IterationStats]) -> PyResu
         e.set_item("elapsed", h.elapsed)?;
         e.set_item("flipped_voxels", h.flipped_voxels)?;
         e.set_item("mask_change", h.mask_change)?;
+        e.set_item("still_moving", h.still_moving)?;
+        e.set_item("extrapolated", h.extrapolated)?;
         if let Some(s) = &h.spectral {
             e.set_item("spectral", spectral_dict(py, s)?)?;
         }

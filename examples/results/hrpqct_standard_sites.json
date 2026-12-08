@@ -1,0 +1,308 @@
+{
+  "provenance": {
+    "source_hash": "b03e5caefa08936f",
+    "commit": "d26a121",
+    "uncommitted_changes": true,
+    "version": "0.1.0",
+    "date": "2026-12-07",
+    "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "inputs": {
+      "voxel": 0.0607,
+      "scans": [
+        "radius_t0",
+        "tibia_t0",
+        "tibia_t1"
+      ],
+      "threshold": 320.0,
+      "closing": 4.0,
+      "settings": {
+        "rho_c": "estimate",
+        "progress_every": 0,
+        "grid_step": 4,
+        "inside": 5.0,
+        "reg_sigma": 1.5174999999999998,
+        "reg_cutoff": 3.0,
+        "reliability": false
+      },
+      "methods": {
+        "regularized": {},
+        "spectral": {
+          "profile_model": "spectral"
+        }
+      },
+      "refine": {
+        "refine_iterations": 60
+      },
+      "margin": 0.5
+    }
+  },
+  "scans": {
+    "radius_t0": {
+      "provided": {
+        "ct_th_mm": 1.2982265949249268,
+        "cortex_mm3": 950.9115976582527,
+        "bone_mm3": 4178.010871532565
+      },
+      "regularized": {
+        "time_s": 94.8,
+        "moves": 31,
+        "converged": false,
+        "nodes": 20791,
+        "rho_c": 1143.7176513671875,
+        "thickness_median_mm": 1.0593382221692127,
+        "thickness_p5_mm": 0.5662762180800562,
+        "thickness_p95_mm": 1.592446561184545,
+        "ct_th_mm": 1.1348086595535278,
+        "cortex_mm3": 814.479025218408,
+        "bone_mm3": 4107.886102779045,
+        "reference": {
+          "dice_bone": 0.9943616537210539,
+          "dice_cortex": 0.9345504551131923,
+          "dice_trabecular": 0.9890336550884076,
+          "periosteal": {
+            "mean": 0.052495315534338734,
+            "p95": 0.13572710794346748,
+            "max": 0.8605658754040179
+          },
+          "endosteal": {
+            "mean": 0.08255471246216015,
+            "p95": 0.1919491559591442,
+            "max": 0.9973774502067543
+          }
+        },
+        "containment": {
+          "cort_in_cortex": 0.9061282874662691,
+          "cort_in_trabecular": 0.05195513518875154,
+          "trab_in_trabecular": 0.9956345080952125,
+          "trab_in_cortex": 0.0043394575263908716,
+          "bone_outside": 0.021745274766979298
+        }
+      },
+      "spectral": {
+        "time_s": 192.5,
+        "moves": 39,
+        "converged": false,
+        "nodes": 20908,
+        "rho_c": 1143.7176513671875,
+        "thickness_median_mm": 1.035514460827562,
+        "thickness_p5_mm": 0.643386345111261,
+        "thickness_p95_mm": 1.5518348487860836,
+        "ct_th_mm": 1.1112533807754517,
+        "cortex_mm3": 814.1514031289166,
+        "bone_mm3": 4124.068174038839,
+        "reference": {
+          "dice_bone": 0.9960410966160556,
+          "dice_cortex": 0.9331446628714275,
+          "dice_trabecular": 0.9865729994902598,
+          "periosteal": {
+            "mean": 0.039686519062597014,
+            "p95": 0.08583999236177339,
+            "max": 0.3886654038076829
+          },
+          "endosteal": {
+            "mean": 0.1015264999188052,
+            "p95": 0.29736372124413873,
+            "max": 1.0807200733728775
+          }
+        },
+        "containment": {
+          "cort_in_cortex": 0.9035663738673823,
+          "cort_in_trabecular": 0.06776596682975831,
+          "trab_in_trabecular": 0.9954652846356341,
+          "trab_in_cortex": 0.004534715364365918,
+          "bone_outside": 0.014863492635138332
+        },
+        "spectral": {
+          "per_node": false,
+          "noise_sd": 147.04683561788679,
+          "noise_correlation": 0.8972839609560745,
+          "noise_length": 0.3447749849697058,
+          "texture_fraction": 1.0,
+          "texture_period": 0.9194436022770454,
+          "texture_regularity": 0.760032418902594,
+          "texture_length": 0.12934207639457118,
+          "texture_sd": 235.8267999734102,
+          "texture_cortex": 0.4316389142596643
+        }
+      }
+    },
+    "tibia_t0": {
+      "provided": {
+        "ct_th_mm": 1.726786494255066,
+        "cortex_mm3": 1798.0515261558073,
+        "bone_mm3": 10260.270236375174
+      },
+      "regularized": {
+        "time_s": 205.2,
+        "moves": 40,
+        "converged": false,
+        "nodes": 30281,
+        "rho_c": 1090.10498046875,
+        "thickness_median_mm": 1.406280905905045,
+        "thickness_p5_mm": 0.8644959390006518,
+        "thickness_p95_mm": 1.96143871278422,
+        "ct_th_mm": 1.448021411895752,
+        "cortex_mm3": 1539.6715266553235,
+        "bone_mm3": 10108.331634707298,
+        "reference": {
+          "dice_bone": 0.9947144232163708,
+          "dice_cortex": 0.9268490319882049,
+          "dice_trabecular": 0.9917242518981807,
+          "periosteal": {
+            "mean": 0.0851260923485198,
+            "p95": 0.3034982638888889,
+            "max": 1.1339615408242407
+          },
+          "endosteal": {
+            "mean": 0.11707649246963645,
+            "p95": 0.326877633944173,
+            "max": 1.7136119145625053
+          }
+        },
+        "containment": {
+          "cort_in_cortex": 0.9014347172713807,
+          "cort_in_trabecular": 0.055078525019923726,
+          "trab_in_trabecular": 0.9951475199605523,
+          "trab_in_cortex": 0.00485248003944774,
+          "bone_outside": 0.01852281654897052
+        }
+      },
+      "spectral": {
+        "time_s": 353.5,
+        "moves": 60,
+        "converged": false,
+        "nodes": 29841,
+        "rho_c": 1090.10498046875,
+        "thickness_median_mm": 1.2862111739884685,
+        "thickness_p5_mm": 0.9009372539725866,
+        "thickness_p95_mm": 1.7699813558466597,
+        "ct_th_mm": 1.3595035076141357,
+        "cortex_mm3": 1447.893733196743,
+        "bone_mm3": 10138.815919694964,
+        "reference": {
+          "dice_bone": 0.9966200363072336,
+          "dice_cortex": 0.9017163768930561,
+          "dice_trabecular": 0.9851008986369294,
+          "periosteal": {
+            "mean": 0.05666823066621357,
+            "p95": 0.13572710794346748,
+            "max": 0.6337202006455351
+          },
+          "endosteal": {
+            "mean": 0.21276075913967518,
+            "p95": 0.6894143940208635,
+            "max": 1.8360709855503818
+          }
+        },
+        "containment": {
+          "cort_in_cortex": 0.8486059967494524,
+          "cort_in_trabecular": 0.12151603773838619,
+          "trab_in_trabecular": 0.9980801597065897,
+          "trab_in_cortex": 0.0019198402934103072,
+          "bone_outside": 0.012726266642950308
+        },
+        "spectral": {
+          "per_node": false,
+          "noise_sd": 114.31432827468696,
+          "noise_correlation": 0.7802309198921181,
+          "noise_length": 0.12026595439340729,
+          "texture_fraction": 1.0,
+          "texture_period": 0.9693334038389412,
+          "texture_regularity": 0.7709621295289654,
+          "texture_length": 0.1368725387713276,
+          "texture_sd": 272.8274254124737,
+          "texture_cortex": 0.5448713785084335
+        }
+      }
+    },
+    "tibia_t1": {
+      "provided": {
+        "ct_th_mm": 1.724940538406372,
+        "cortex_mm3": 1793.737872582975,
+        "bone_mm3": 10303.775095367248
+      },
+      "regularized": {
+        "time_s": 202.4,
+        "moves": 39,
+        "converged": false,
+        "nodes": 30582,
+        "rho_c": 1084.227294921875,
+        "thickness_median_mm": 1.3976490667758175,
+        "thickness_p5_mm": 0.8619529182225044,
+        "thickness_p95_mm": 1.9581472189371514,
+        "ct_th_mm": 1.441619634628296,
+        "cortex_mm3": 1541.0229398203724,
+        "bone_mm3": 10147.437188754338,
+        "reference": {
+          "dice_bone": 0.9944654279462078,
+          "dice_cortex": 0.9238217182401357,
+          "dice_trabecular": 0.9912328892128517,
+          "periosteal": {
+            "mean": 0.09078211777072895,
+            "p95": 0.309508081679455,
+            "max": 2.7435956639000043
+          },
+          "endosteal": {
+            "mean": 0.12251492509161867,
+            "p95": 0.35910344366349545,
+            "max": 2.210319365603031
+          }
+        },
+        "containment": {
+          "cort_in_cortex": 0.9010126275616079,
+          "cort_in_trabecular": 0.05445265381130151,
+          "trab_in_trabecular": 0.9936986971237411,
+          "trab_in_cortex": 0.006149849534880571,
+          "bone_outside": 0.019023338184764736
+        }
+      },
+      "spectral": {
+        "time_s": 357.6,
+        "moves": 60,
+        "converged": false,
+        "nodes": 29866,
+        "rho_c": 1084.227294921875,
+        "thickness_median_mm": 1.277693169496138,
+        "thickness_p5_mm": 0.9065151612699169,
+        "thickness_p95_mm": 1.7579934699113353,
+        "ct_th_mm": 1.3506993055343628,
+        "cortex_mm3": 1443.7947671364782,
+        "bone_mm3": 10185.86334627723,
+        "reference": {
+          "dice_bone": 0.9967541440950013,
+          "dice_cortex": 0.9013237982203621,
+          "dice_trabecular": 0.9850281401240244,
+          "periosteal": {
+            "mean": 0.054616840846930956,
+            "p95": 0.13572710794346748,
+            "max": 0.6278792853817776
+          },
+          "endosteal": {
+            "mean": 0.2147600172205668,
+            "p95": 0.7283958333333334,
+            "max": 1.4668648516012464
+          }
+        },
+        "containment": {
+          "cort_in_cortex": 0.8479231926279909,
+          "cort_in_trabecular": 0.12298434759949944,
+          "trab_in_trabecular": 0.9980130076657154,
+          "trab_in_cortex": 0.0019869923342846173,
+          "bone_outside": 0.012370192723771954
+        },
+        "spectral": {
+          "per_node": false,
+          "noise_sd": 112.58116048984883,
+          "noise_correlation": 0.7741955375378777,
+          "noise_length": 0.1146841804710205,
+          "texture_fraction": 1.0,
+          "texture_period": 0.9735327417052276,
+          "texture_regularity": 0.7714807818073994,
+          "texture_length": 0.13759624458602096,
+          "texture_sd": 272.1341867547239,
+          "texture_cortex": 0.5418773056538839
+        }
+      }
+    }
+  }
+}

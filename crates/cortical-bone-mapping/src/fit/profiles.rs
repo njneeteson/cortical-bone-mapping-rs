@@ -193,6 +193,64 @@ impl Profiles {
         });
     }
 
+    /// Ignore the samples beyond the image: more than half a voxel past its
+    /// edge voxels' centres, where sampling would repeat the edge voxels
+    /// (bone cut by the field of view, an image cropped close to the bone).
+    /// Nothing changes when every sample is inside.
+    pub fn outside_image(
+        &mut self,
+        dims: [usize; 3],
+        geom: &Geometry,
+        points: &[V3],
+        normals: &[V3],
+        line: &SampleLine,
+    ) {
+        let outside = |p: V3| {
+            let idx = geom.to_index(p);
+            (0..3).any(|a| idx[a] < -0.5 || idx[a] > dims[a] as f64 - 0.5)
+        };
+        let any = points.par_iter().zip(normals.par_iter()).any(|(&p, &nrm)| {
+            outside(add(p, scale(nrm, line.x[0]))) || outside(add(p, scale(nrm, line.x[line.x.len() - 1])))
+        });
+        if !any {
+            return;
+        }
+        self.unuse(points, normals, |u, p, nrm| {
+            for (j, &x) in line.x.iter().enumerate() {
+                if outside(add(p, scale(nrm, x))) {
+                    u[j] = false;
+                }
+            }
+        });
+    }
+
+    /// How far each row's used samples reach, unbroken, outside and inside
+    /// the surface (`x = 0`): `[outside, inside]`, positive distances
+    /// (`None` when every sample is used: the line's own range).
+    pub fn reach(&self, x: &[f64]) -> Option<Vec<[f64; 2]>> {
+        let used = self.used.as_ref()?;
+        let m = self.m;
+        let zero = x.iter().position(|&v| v >= 0.0).unwrap_or(m.saturating_sub(1));
+        Some(
+            used.par_chunks(m)
+                .map(|u| {
+                    let mut lo = zero;
+                    while lo > 0 && u[lo - 1] {
+                        lo -= 1;
+                    }
+                    let mut hi = zero;
+                    while hi + 1 < m && u[hi + 1] {
+                        hi += 1;
+                    }
+                    if !u[zero] {
+                        return [0.0, 0.0];
+                    }
+                    [-x[lo], x[hi]]
+                })
+                .collect(),
+        )
+    }
+
     /// Ignore the samples that fall in voxels marked in `excluded` (nearest
     /// voxel; outside the image counts as not excluded).
     pub fn exclude<V: Voxel>(
@@ -360,6 +418,26 @@ mod tests {
                 None => assert_eq!(last, 8.0, "thick slab: unchanged"),
             }
         }
+    }
+
+    #[test]
+    fn samples_beyond_the_image_are_unused() {
+        // a node 2 voxels inside the image's low face along axis 2, its
+        // profile 3 voxels out (past the face) and 3 in
+        let geom = Geometry::new([1.0, 1.0, 1.0]);
+        let line = SampleLine::new(3.0, 3.0, 1.0);
+        let img = Array3::<f32>::zeros((10, 10, 10));
+        let (p, n) = ([[5.0, 5.0, 2.0]], [[0.0, 0.0, 1.0]]);
+        let mut prof = Profiles::sample(&img.view(), &geom, &p, &n, &line, 0.0);
+        prof.outside_image([10, 10, 10], &geom, &p, &n, &line);
+        // x = −3 is index −1 (beyond the face by more than half a voxel)
+        assert_eq!(prof.used_row(0).unwrap(), &[false, true, true, true, true, true, true]);
+        assert_eq!(prof.reach(&line.x).unwrap(), vec![[2.0, 3.0]]);
+        // a node well inside: nothing left out, the profiles unchanged
+        let p = [[5.0, 5.0, 5.0]];
+        let mut prof = Profiles::sample(&img.view(), &geom, &p, &n, &line, 0.0);
+        prof.outside_image([10, 10, 10], &geom, &p, &n, &line);
+        assert!(prof.used.is_none() && prof.reach(&line.x).is_none());
     }
 
     #[test]

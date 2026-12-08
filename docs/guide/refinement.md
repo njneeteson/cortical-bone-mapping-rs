@@ -68,7 +68,7 @@ rr = cbm.refine_segmentation(image, start, options=options, refine=refine)
 |---|---|---|
 | `refine_iterations` | 20 | maximum number of moves |
 | `relaxation` | 0.5 | fraction of the fitted displacement applied per move |
-| `tolerance` | a tenth of a voxel | convergence: RMS displacement of a full fit |
+| `extrapolate` | on | jump steadily decaying moves to where they lead |
 | `level_set` | on | carry the surface as a level set and remesh every move, so it cannot fold |
 | `freeze` | on | stop refitting regions that have converged |
 | `keep_history` | off | keep every intermediate surface (`rr.surfaces`) |
@@ -84,16 +84,26 @@ fixed during a pass and re-estimated on the refined surface between passes
 ## Convergence
 
 ```python
-rr.converged          # a full fit moved the surface less than the tolerance
+rr.converged          # a full fit left no region still moving one way
 rr.stalled            # it stopped making progress
 rr.message            # why it stopped, with a diagnosis if it stalled
-rr.history            # one dict per fit: displacement, thickness, nodes still moving
+rr.history            # one dict per fit: displacement, thickness, vertices still moving
 ```
 
-Refinement has converged only when a full, converged fit moves the surface
-by less than the tolerance overall and in every region. If it hits
-`refine_iterations` first, the masks are still the last surface; check
-`rr.message`.
+Refinement judges convergence by the direction of the moves, not their
+size. A vertex whose last five moves all point the same way is still moving,
+however slowly, because a slow drift is not convergence. A vertex whose moves
+change sign is settling about its position. Refinement has converged when a
+full fit leaves no region (5 voxels across, `region_radius`) mostly still
+moving. Where the moves shrink steadily, refinement jumps to where they lead
+(Aitken extrapolation) instead of taking dozens of ever smaller moves; turn
+this off with `extrapolate=False`. If it hits `refine_iterations` first, the
+masks are still the last surface; check `rr.message`.
+
+Where the image cuts the bone (the first and last slices of a scan), the
+cut end follows the bone's surface next to it. Images cropped close to the
+bone in the other directions are padded internally, so the surface can lie
+against the image's edge.
 
 ## Excluding other structures
 

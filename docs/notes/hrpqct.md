@@ -88,6 +88,31 @@ converged fit that moves the surface by less than 0.1 voxel RMS (6 µm) and
 6. **No per-move record in the example's results**: only a summary, so we
    can't tell a slow convergence from an oscillation.
 
+**Status (2026-12-07).** Items 3, 4 and 6 are done. The rest is replaced by
+the following changes:
+
+- **Convergence by direction.** A vertex is still moving while its last 5
+  moves (as the surface made them, not as the fits asked) share a sign and
+  add up to more than 0.05 voxel. Converged means a full fit leaves no
+  region mostly still moving. Size thresholds are gone, so a slow drift is
+  never taken for convergence.
+- **Floor.** It was planned at 0.01 voxel and is 0.05: the measured moves
+  of a still surface jitter by a few thousandths of a voxel per move.
+- **Extrapolation.** Steadily decaying moves are extrapolated to their
+  limit (Aitken), averaged over each region.
+- **Stalls.** Fewer vertices still moving counts as progress, and a full
+  fit restarts the count.
+- **Cut ends.** The level set measures distance to the bone's own surface
+  only, and copies the image's face layers from their neighbours (an open
+  boundary). Before, the caps pinned the rim, and the cut ends were off by
+  up to 3.7 mm.
+
+Results:
+- Shell phantoms: converged in 8 moves, against 20 before.
+- Tibia cutout (40 slices from the full-scan start): converged in 52 moves
+  (101 s). The bridged hollow closes, and the largest periosteal distance
+  to the provided mask is 1.05 mm.
+
 ### Decided
 
 The user asked for the write-up, the per-move record, and a spectral model

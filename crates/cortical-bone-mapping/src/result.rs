@@ -103,6 +103,11 @@ pub struct CbmResult {
     pub profiles: Option<(Vec<f64>, Profiles)>,
     /// What only the volumetric model reports.
     pub volumetric: Option<VolumetricInfo>,
+    /// Per node (1D methods), how far its data reach outside and inside
+    /// the surface, `[outside, inside]`, where samples were left out (beyond
+    /// the image, in an excluded region, past half the object's width);
+    /// `None` when every profile has data along its whole line.
+    pub reach: Option<Vec<[f64; 2]>>,
 }
 
 /// The volumetric model's PSF, band and reliability outputs.

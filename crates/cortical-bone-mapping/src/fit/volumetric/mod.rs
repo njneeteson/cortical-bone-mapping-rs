@@ -142,6 +142,7 @@ pub(crate) fn fit_surface<T: Voxel>(
         residual: out.residual,
         rho_c,
         rho_c_node: None,
+        reach: None,
         global_params: global_params(&global),
         psf: Some(psf_per_axis(global_psf(&out.scalars), v.scanner_axis)),
         info,

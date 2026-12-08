@@ -13,10 +13,10 @@ pub struct RefineOptions {
     pub max_iterations: usize,
     /// Under-relaxation factor `α` in (0, 1].
     pub relaxation: f64,
-    /// Converged when a full fit moves the surface by less than this (RMS,
-    /// physical units); `None` = a tenth of the smallest voxel spacing. The
-    /// displacement cannot fall much below `α` × the noise of the fitted edge
-    /// position, so very small tolerances are never reached on noisy data.
+    /// The scale of a small move (physical units; `None` = a tenth of the
+    /// smallest voxel spacing): the default thresholds of
+    /// [`FreezeOptions`]. Convergence itself has no threshold on the size of
+    /// the moves: it is decided by their direction (`history`).
     pub tolerance: Option<f64>,
     /// Taubin iterations applied after each move (keeps the mesh regular;
     /// not used with `level_set`, where the mesh is extracted anew).
@@ -38,16 +38,16 @@ pub struct RefineOptions {
     /// fully).
     pub edge_ratio: f64,
     /// Stop as stalled when, for this many fits, the displacement has not
-    /// fallen below 95% of its best and no further region has converged.
+    /// fallen below 95% of its best, the number of vertices still moving one
+    /// way has not reached a new low, and no further region has frozen.
     pub stall_iterations: usize,
-    /// Regional convergence test: the displacement RMS over the nodes
-    /// within this distance of each node (`None` = 5 voxels) …
+    /// The size of a region (`None` = 5 voxels): refinement has converged
+    /// when no region of this radius is mostly still moving one way, and an
+    /// extrapolated jump is averaged over its region. A narrow band of nodes
+    /// that still moves (a surface zipping into a concavity) holds
+    /// refinement up; a few scattered vertices whose fits happen to agree in
+    /// sign do not.
     pub region_radius: Option<f64>,
-    /// … must be below this everywhere (`None` = 2 × the tolerance;
-    /// `f64::INFINITY` disables the test). A narrow band of nodes that still
-    /// moves (e.g. a surface zipping into a concavity) barely changes the RMS
-    /// over the whole surface, but stands out regionally.
-    pub region_tolerance: Option<f64>,
     /// Carry the surface as a level set and extract a new mesh every
     /// iteration (remeshing) instead of moving the same vertices (default:
     /// on, as on the clinical knee CT).
@@ -66,6 +66,10 @@ pub struct RefineOptions {
     /// Another pass follows only if the re-fit changes a scanner parameter
     /// by more than this (relative).
     pub scanner_tolerance: f64,
+    /// Extrapolate vertices whose moves decay steadily to where they are
+    /// heading (Aitken's Δ²; the `history` module), instead of taking every
+    /// move.
+    pub extrapolate: bool,
 }
 
 impl Default for RefineOptions {
@@ -83,12 +87,12 @@ impl Default for RefineOptions {
             edge_ratio: 0.1,
             stall_iterations: 5,
             region_radius: None,
-            region_tolerance: None,
             level_set: true,
             freeze: Some(FreezeOptions::default()),
             scanner_passes: 3,
             scanner_relaxation: 0.5,
             scanner_tolerance: 0.01,
+            extrapolate: true,
         }
     }
 }
@@ -166,6 +170,11 @@ pub struct IterationStats {
     /// and of units: 1 is a whole layer of voxels; below about 0.1 the mask
     /// has nearly stopped changing.
     pub mask_change: f64,
+    /// Fitted vertices still moving one way in a region that mostly is
+    /// (convergence when 0; see the `history` module).
+    pub still_moving: usize,
+    /// Vertices whose steadily decaying moves were extrapolated in this move.
+    pub extrapolated: usize,
 }
 
 pub struct RefineResult {

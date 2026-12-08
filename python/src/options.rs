@@ -258,7 +258,6 @@ pub(crate) fn parse_refine(refine: &Bound<'_, PyDict>) -> PyResult<cbm::RefineOp
         edge_ratio: req(refine, "edge_ratio")?,
         stall_iterations: req(refine, "stall_iterations")?,
         region_radius: opt(refine, "region_radius")?,
-        region_tolerance: opt(refine, "region_tolerance")?,
         freeze: if req::<bool>(refine, "freeze")? {
             Some(cbm::FreezeOptions {
                 patience: req(refine, "freeze_patience")?,
@@ -273,6 +272,7 @@ pub(crate) fn parse_refine(refine: &Bound<'_, PyDict>) -> PyResult<cbm::RefineOp
         },
         scanner_passes: req(refine, "scanner_passes")?,
         scanner_relaxation: req(refine, "scanner_relaxation")?,
+        extrapolate: req(refine, "extrapolate")?,
         scanner_tolerance: req(refine, "scanner_tolerance")?,
     })
 }

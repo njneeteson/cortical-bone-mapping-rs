@@ -349,6 +349,53 @@ side, as a mean depth over the surface); and the fit's iterations.
   method is not shown yet: its refinement on HR-pQCT still needs work (each
   move rebuilds a band of about 345 million voxels on this slab).
 
+## HR-pQCT radius and tibia
+
+Three XtremeCT II scans at the standard ultradistal sites (60.7 µm voxels,
+168 slices): one participant's left radius at time point 0 and left tibia at
+time points 0 and 1. The images are not in the repository. They come with
+the standard analysis' compartment masks (periosteal, cortical and
+trabecular), which we compare with. We leave out 0.5 mm at each end of the
+stack, where the image cuts the bone.
+
+| step | call | here |
+|---|---|---|
+| bones | `label_bones(image, 320)` (mg HA/cm³), the radius or tibia the largest | |
+| start | `bone_hulls(closing_radius=4.0)` | |
+| refinement | `refine_bones` on the radius or tibia, the ulna or fibula excluded, at most 60 moves | 1D regularised, with the step and the spectral profile model |
+
+Settings: the radius/tibia preset (normals in the slice plane) with
+profiles 5 mm in, $\rho_c$ estimated, the surface on every 4th voxel,
+`reg_sigma` 25 voxels with neighbours reaching 3 σ.
+
+![Refined and provided compartments](../examples/images/hrpqct_standard_sites.png)
+
+*Two axial slices per scan, a third and two thirds up the stack, step
+model. Left: the refined cortex (green) and trabecular region (blue);
+middle: the provided ones; right: where they differ.*
+
+| | radius t0, step | radius t0, spectral | tibia t0, step | tibia t0, spectral | tibia t1, step | tibia t1, spectral |
+|---|---:|---:|---:|---:|---:|---:|
+| moves | 31, stalled | 39, stalled | 40, stalled | 60, out of moves | 39, stalled | 60, out of moves |
+| run time | 1.6 min | 3.2 min | 3.4 min | 5.9 min | 3.4 min | 6.0 min |
+| bone Dice | 0.994 | 0.996 | 0.995 | 0.997 | 0.994 | 0.997 |
+| cortex Dice | 0.935 | 0.933 | 0.927 | 0.902 | 0.924 | 0.901 |
+| trabecular Dice | 0.989 | 0.987 | 0.992 | 0.985 | 0.991 | 0.985 |
+| periosteal distance, mean / 95th pct. / max (mm) | 0.05 / 0.14 / 0.86 | 0.04 / 0.09 / 0.39 | 0.09 / 0.30 / 1.13 | 0.06 / 0.14 / 0.63 | 0.09 / 0.31 / 2.74 | 0.06 / 0.14 / 0.63 |
+| Ct.Th, refined (provided) | 1.14 (1.30) mm | 1.11 (1.30) mm | 1.45 (1.73) mm | 1.36 (1.73) mm | 1.44 (1.73) mm | 1.35 (1.73) mm |
+
+- The periosteal surface agrees with the provided one to about a voxel on
+  average (0.04–0.09 mm), and best with the spectral model, whose largest
+  distance is 0.4–0.6 mm.
+- The refined cortex is thinner than the provided one, by 0.15–0.4 mm:
+  most of the differences are along the endosteal surface (magenta), which
+  the refinement places farther out. Which of the two is closer to the
+  image is still open.
+- No refinement converges. At the distal end of the stack the cortical
+  shell is all but absent in places, and there the fits keep moving the
+  surface inwards by about half a voxel a move; refinement reports this as
+  not converged rather than stopping on small moves.
+
 ## Correcting a segmentation
 
 Where the automatic segmentation misses bone, the mask can be corrected
@@ -414,6 +461,7 @@ python knee.py /path/to/DICOM          # examples/results/knee.json, examples/im
 python knee.py /path/to/DICOM --redraw --export OUT_DIR          # the volumetric labels as NIfTI, to correct
 python knee_correction.py /path/to/DICOM AUTOMATIC.nii.gz CORRECTED.nii.gz   # examples/images/knee_correction_*
 python hrpqct_periarticular.py /path/to/TRIKNEE TRIKNEE_22_TR_1      # examples/results/hrpqct_periarticular.json, examples/images/hrpqct_periarticular_* (not public)
+python hrpqct_standard_sites.py /path/to/scans OUT_DIR    # examples/results/hrpqct_standard_sites.json, examples/images/hrpqct_standard_sites.png; the full review figures in OUT_DIR
 ```
 
 Each results file records the hash of the code and inputs that produced it;

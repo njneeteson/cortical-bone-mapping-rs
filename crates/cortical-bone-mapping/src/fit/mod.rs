@@ -333,6 +333,7 @@ pub fn fit_surface_constrained<T: Voxel>(
     }
     timings.append(&mut info.timings);
     info.timings = timings;
+    let reach = profiles.reach(&x);
     Ok(CbmResult {
         surface,
         vertex_ids,
@@ -343,6 +344,7 @@ pub fn fit_surface_constrained<T: Voxel>(
         residual,
         rho_c,
         rho_c_node,
+        reach,
         global_params,
         psf,
         info,
@@ -394,6 +396,8 @@ fn sample_profiles<T: Voxel>(
         );
     }
     let mut profiles = Profiles::sample(image, geom, points, normals, &line, smoothing);
+    let (d0, d1, d2) = image.dim();
+    profiles.outside_image([d0, d1, d2], geom, points, normals, &line);
     if let Some(ex) = exclude {
         profiles.exclude(&ex, geom, points, normals, &line);
     }

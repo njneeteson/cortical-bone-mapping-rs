@@ -2,9 +2,10 @@
 only: the library takes and returns arrays, and file formats are the user's
 business.
 
-Reads AIM versions 020 and 030 with 16-bit images (``short``) and
-binary-compressed masks (``bin compressed``, as written by IPL for masks and
-segmentations). Arrays come back in (z, y, x) order, with the position of
+Reads AIM versions 020 and 030 with 16-bit images (``short``) and masks
+in either of IPL's compressions: binary-compressed (``bin compressed``) and
+run-length-compressed bytes (``char compressed``, values 0 and 127, as IPL
+writes some segmentations). Arrays come back in (z, y, x) order, with the position of
 voxel (0, 0, 0) in the scanner's voxel grid, so that an image and its masks
 can be aligned.
 
@@ -20,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-SHORT, BIN_COMPRESSED = 0x00020002, 0x00150001
+SHORT, CHAR_COMPRESSED, BIN_COMPRESSED = 0x00020002, 0x00080002, 0x00150001
 
 
 def read_aim(path):
@@ -51,11 +52,24 @@ def read_aim(path):
     shape = tuple(int(n) for n in dim[::-1])
     if kind == SHORT:
         data = np.fromfile(path, np.int16, count=int(np.prod(shape)), offset=offset).reshape(shape)
+    elif kind == CHAR_COMPRESSED:
+        data = _char_decompress(np.fromfile(path, np.uint8, count=data_size, offset=offset), shape)
     elif kind == BIN_COMPRESSED:
         data = _bin_decompress(np.fromfile(path, np.uint8, count=data_size, offset=offset), shape)
     else:
         raise ValueError(f"{path.name}: AIM type {kind:#x} is not supported")
     return data, tuple(int(p) for p in pos[::-1]), _spacing(log, fields, word), _density(log)
+
+
+def _char_decompress(raw, shape):
+    """IPL's run-length compression of bytes: a 4-byte length, then
+    (value, count) byte pairs."""
+    runs = raw[4:].reshape(-1, 2)
+    out = np.repeat(runs[:, 0], runs[:, 1].astype(np.int64))
+    n = int(np.prod(shape))
+    if out.size != n:
+        raise ValueError(f"decompressed {out.size} voxels, expected {n}")
+    return out.reshape(shape)
 
 
 def _bin_decompress(raw, shape):

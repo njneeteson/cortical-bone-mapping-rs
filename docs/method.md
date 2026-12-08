@@ -261,8 +261,15 @@ $$
   cannot fold.
 - Regions that have stopped moving are frozen; the scanner parameters
   ($\rho_c$, PSF) are re-estimated between passes.
-- Converged: a full fit moves the surface less than a tenth of a voxel RMS,
-  and less than twice that in every region.
+- Converged: a full fit leaves no region (radius 5 voxels) mostly still
+  moving one way. A vertex is still moving when its last 5 moves share a
+  sign and add up to more than 0.05 voxel; moves that change sign are
+  scatter about its position. Steadily decaying moves $d_k = d_0 r^k$ are
+  extrapolated to their limit, $d_n r/(1-r)$ further (Aitken's $\Delta^2$).
+- Where the image cuts the bone, the level set treats the cut face as open
+  ($\partial\varphi/\partial n = 0$): the cut end follows the bone's
+  surface next to it. Faces the bone is not cut by are padded with excluded
+  voxels.
 
 ## Starting segmentations
 

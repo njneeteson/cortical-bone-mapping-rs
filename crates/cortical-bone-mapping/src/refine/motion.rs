@@ -136,23 +136,33 @@ pub(super) fn move_vertices(
     }
 }
 
-/// Move the level set by `s` (per vertex, along the inward normal), keep
-/// `exclude` voxels outside, extract the new mesh and re-distance. Returns
+/// Move the level set by `s` (per vertex, along the inward normal; the cap
+/// vertices, where the image cuts the bone, take no part), keep `exclude`
+/// voxels outside, extract the new mesh and re-distance. Returns
 /// the new surface, the time spent per stage, for every new vertex the
 /// nearest moved old vertex with how much further inside the new one lies,
 /// and the voxels that changed side.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn move_level_set(
     ls: &mut LevelSet,
     mesh: &Mesh,
     outward: &[V3],
     s: &[f64],
+    cap: &[bool],
     exclude: Option<&ArrayView3<bool>>,
     timings: &mut Vec<(&'static str, f64)>,
 ) -> (Extracted, Vec<(usize, f64)>, usize) {
     let clock = std::time::Instant::now;
     let ta = clock();
     let width = mesh.mean_edge_length().max(1e-9);
-    let (mut changed, mut flipped) = ls.advance(&mesh.vertices, s, width, 8);
+    // the moves are extended to the grid from the bone's own surface only:
+    // a cap (where the image cuts the bone) is not a surface, and its still
+    // vertices would hold the rim where the start put it
+    let (pts, ss): (Vec<V3>, Vec<f64>) = (0..mesh.vertices.len())
+        .filter(|&v| !cap[v])
+        .map(|v| (mesh.vertices[v], s[v]))
+        .unzip();
+    let (mut changed, mut flipped) = ls.advance(&pts, &ss, width, 8);
     if let Some(e) = exclude {
         // forbidden voxels were outside before the move
         flipped = flipped.saturating_sub(ls.forbid(e, &mut changed));
@@ -162,7 +172,7 @@ pub(super) fn move_level_set(
     let e = ls.extract();
     timings.push(("level set: extraction", te.elapsed().as_secs_f64()));
     let tr = clock();
-    ls.redistance(&e.mesh, Some(&changed));
+    ls.redistance(&e.mesh, &e.border, Some(&changed));
     timings.push(("level set: redistancing", tr.elapsed().as_secs_f64()));
     let tc = clock();
     let moved: Vec<V3> = (0..mesh.vertices.len())

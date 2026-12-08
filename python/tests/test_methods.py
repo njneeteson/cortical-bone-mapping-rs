@@ -112,8 +112,13 @@ def test_refinement_snaps_bad_segmentation():
                                  reg_neighbours=64, reg_sigma=1.0, keep_history=True)
     assert rr.converged
     assert dice(bad, truth) < 0.92 < 0.995 < dice(rr.periosteal_mask, truth)
-    rms = [h["rms_displacement"] for h in rr.history]
-    assert all(b < a for a, b in zip(rms, rms[1:]))
+    # while the moves are above the fits' scatter (a tenth of a voxel) they
+    # shrink every step, but for an extrapolated jump to where they lead
+    scatter = 0.1 * min(ph.spacing)
+    h = rr.history
+    assert all(b["rms_displacement"] < a["rms_displacement"] for a, b in zip(h, h[1:])
+               if a["rms_displacement"] > scatter and b["extrapolated"] == 0)
+    assert any(x["extrapolated"] > 0 for x in h)
     # one history entry per fit (on the input surface and on every moved one)
     assert len(rr.surfaces) == len(rr.history) == len(rr.surfaces_faces)
     assert rr.history[0]["full_fit"] and rr.history[-1]["full_fit"]

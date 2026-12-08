@@ -441,8 +441,10 @@ class RefineOptions:
         Under-relaxation ``alpha`` in (0, 1]: each iteration moves vertices by
         ``alpha * (m - t/2)`` along the sampling normal.
     tolerance
-        Stop when the RMS displacement is below this (``None`` = a tenth of the
-        smallest voxel spacing).
+        The scale of a small move (``None`` = a tenth of the smallest voxel
+        spacing): the default thresholds of freezing. Convergence has no
+        threshold on the size of the moves; it is decided by their direction
+        (see ``region_radius``).
     smoothing_iterations
         Taubin iterations after every move.
     max_step
@@ -463,19 +465,22 @@ class RefineOptions:
         stops once its steps change the fitted edges (``m - t/2``) by less
         than ``edge_ratio`` times the last displacement (RMS); 0 solves
         fully. The initial fit and the verifying fit are always full solves:
-        refinement has converged only when a full, converged solve moves the
-        surface by less than ``tolerance``.
+        refinement has converged only when a full, converged solve leaves no
+        region still moving one way.
     stall_iterations
         Stop as stalled (``RefineResult.stalled``, with a diagnosis in
-        ``message``) when for this many fits the displacement has not fallen
-        below 95% of its best and no further region has converged.
-    region_radius, region_tolerance
-        Regional convergence test: the displacement RMS over the nodes
-        within ``region_radius`` of each node (default 5 voxels) must be
-        below ``region_tolerance`` everywhere (default 2 x ``tolerance``;
-        ``float("inf")`` disables it). A narrow band still moving (a surface
-        zipping into a concavity) hardly changes the RMS over the whole
-        surface but stands out regionally.
+        ``message``) when for this many fits since the last full fit the
+        displacement has not fallen below 95% of its best, the number of
+        vertices still moving one way has not reached a new low, and no
+        further region has frozen.
+    region_radius
+        Convergence by direction: a vertex whose last 5 moves all point the
+        same way (and add up to more than 0.05 voxel) is still moving,
+        however slowly; one whose moves change sign is settling. Refinement
+        has converged when no region of this radius (default 5 voxels) is
+        mostly still moving: a narrow band that still moves (a surface
+        zipping into a concavity) holds it up, a few scattered vertices do
+        not.
     level_set
         Carry the surface as a level set (signed distance on the image grid)
         and extract a new mesh every iteration, instead of moving the same
@@ -506,6 +511,15 @@ class RefineOptions:
         pass follows while a re-fit changes them by more than
         ``scanner_tolerance`` (relative), up to ``scanner_passes`` passes
         (1 = hold the first fit's values throughout).
+    extrapolate
+        Vertices whose last moves keep one direction and shrink by a steady
+        ratio ``r`` are moved the rest of the way at once, ``d r/(1 - r)``
+        from the last move ``d`` (Aitken's extrapolation), averaged over
+        their region and capped at the largest move (default on).
+
+    Refinement has converged when a full fit leaves no region of the surface
+    still moving one way: a vertex is still moving if its last 5 moves all
+    have the same sign and add up to more than 0.01 voxel.
     """
 
     refine_iterations: int = 20
@@ -520,7 +534,6 @@ class RefineOptions:
     edge_ratio: float = 0.1
     stall_iterations: int = 5
     region_radius: Optional[float] = None
-    region_tolerance: Optional[float] = None
     level_set: bool = True
     freeze: bool = True
     freeze_patience: int = 3
@@ -532,6 +545,7 @@ class RefineOptions:
     scanner_passes: int = 3
     scanner_relaxation: float = 0.5
     scanner_tolerance: float = 0.01
+    extrapolate: bool = True
 
     def _to_core(self) -> dict:
         d = asdict(self)
