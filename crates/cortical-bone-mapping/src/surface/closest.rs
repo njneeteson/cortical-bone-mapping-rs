@@ -100,8 +100,8 @@ impl<'m> MeshPoints<'m> {
 
     /// [`Self::closest`], with the search for the nearest vertices confined
     /// to `bound` of `q` when given (exact if they lie within it: a
-    /// neighbouring query's [`NEAREST`]-th vertex distance plus the distance
-    /// between the two queries), and the [`NEAREST`]-th vertex distance of
+    /// neighbouring query's `NEAREST`-th vertex distance plus the distance
+    /// between the two queries), and the `NEAREST`-th vertex distance of
     /// `q`, the bound for the next query (∞ without vertices).
     pub fn closest_bounded(&self, q: V3, reach: f64, bound: Option<f64>) -> (Option<Closest>, f64) {
         let nn = match bound {

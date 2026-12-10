@@ -40,7 +40,7 @@ fn setup() -> Setup {
     };
     let band = Band::build(&img.view(), &mesh, &fitted, mesh.faces.len(), &spec);
     let near = Neighbours::new(&mesh, Distance::Surface);
-    let smoothing = SmoothingOperator::new(&near, 8, 1.0, 3.0);
+    let smoothing = SmoothingOperator::new(&near, Some(8), 1.0, 3.0);
     let normals: Vec<V3> = mesh.vertex_normals().iter().map(|n| scale(*n, -1.0)).collect();
     let lap = SurfaceLaplacian::gaussian(&near, 12, 1.0, 3.0);
     let curvature = CurvatureOperator::new(

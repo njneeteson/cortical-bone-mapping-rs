@@ -113,6 +113,14 @@ class Options:
         per node, pooled over its neighbours within ``reg_sigma``, or the
         multigrid's finest spacing). Either way it is fitted to the scan,
         never assumed.
+    spectral_pores
+        Model cortical pores (spectral model; default ``False``): each sample
+        of the cortex is bone or pore, a hidden Markov chain whose pores are
+        deep, one-sided dips (up to the contrast between cortex and soft
+        tissue). The pores' fraction and mean length are estimated per scan
+        (``result.info["spectral"]["pore_fraction"]``, ``"pore_length"``). For
+        a porous cortex, as at the HR-pQCT radius and tibia, where without it
+        the fit ends the cortex at the first large pore.
 
     **Solver**
 
@@ -146,7 +154,9 @@ class Options:
         ``"regularized"``: per-node ``m, t, sigma`` with the spatial
         regularisation of Neeteson & Boyd (``reg_lambda``, Gaussian
         ``reg_sigma`` over ``reg_neighbours`` nearest nodes, truncated at
-        ``reg_cutoff * reg_sigma``), optionally plus a curvature penalty.
+        ``reg_cutoff * reg_sigma``; ``reg_neighbours=None`` takes every node
+        within that, so ``reg_sigma`` sets the reach at any node spacing),
+        optionally plus a curvature penalty.
         ``"volumetric"``: the volumetric model (extension): the profile model evaluated at every
         voxel of the band ``[-outside, inside]`` around the surface, with a
         global PSF, a curvature penalty on ``m, t`` and spatial smoothing of
@@ -155,6 +165,17 @@ class Options:
         Initialise from one model fitted to all profiles.
     init_from_local
         (regularized) Start from the local fit instead.
+    reg_absolute
+        (regularized; extension) How far the smoothing of ``m`` measures the
+        fitted surface's position rather than its offset from the input
+        surface, in [0, 1]: the penalty is on ``omega (m + beta h)``, with
+        ``h`` the input surface's height above the Gaussian mean of its
+        neighbours (0, the default, is Neeteson & Boyd's penalty; the HR-pQCT
+        presets use 0.3). Bumps and
+        dents narrower than ``reg_sigma`` are resisted whichever fit made
+        them, so refinement converges to one balance of data and smoothness
+        rather than creeping on where the data pull (into a narrow notch of
+        the periosteal surface, say); smoothly curved bone costs nothing.
 
     **Curvature penalty** (``method="regularized"`` only; extension)
 
@@ -288,6 +309,7 @@ class Options:
     density_smoothing: float = 1.0
     profile_model: Literal["step", "spectral"] = "step"
     spectral_texture: Literal["scan", "node"] = "scan"
+    spectral_pores: bool = False
     sigma_value: float = 0.1
     psf: Triple = (0.1, 0.1, 0.1)
     psf_model: Literal["isotropic", "axial", "anisotropic"] = "axial"
@@ -310,9 +332,10 @@ class Options:
     seed: int = 0
     reg_lambda: float = 1.0
     reg_sigma: float = 1.9424
-    reg_neighbours: int = 500
+    reg_neighbours: Optional[int] = 500
     reg_cutoff: float = 3.0
     init_from_local: bool = False
+    reg_absolute: float = 0.0
     init_from_global: bool = True
     # curvature
     curvature: Optional[Literal["absolute", "variation", "change"]] = None
@@ -392,8 +415,68 @@ class Options:
         return d
 
     @classmethod
-    def preset(cls, site: Literal["radius_tibia", "knee"], voxel: float = 0.0607, **overrides) -> "Options":
-        """The parameters of Table 1 of Neeteson & Boyd (2025) for ``site``.
+    def preset(cls, preset: Literal["radius_tibia", "knee", "ct_knee"], voxel: float = 0.0607,
+               **overrides) -> "Options":
+        """The settings that work for a site and scanner, with the regularised
+        method; :meth:`RefineOptions.preset` gives the refinement settings to
+        go with them.
+
+        ``"radius_tibia"`` and ``"knee"`` (HR-pQCT; isotropic voxels of size
+        ``voxel``, array axis 0 the scan axis): :meth:`table1` with profiles
+        5 mm inside (the cortex and enough trabecular bone; 15 mm reaches
+        through the bone), the surface on every 4th voxel (``grid_step``),
+        ``reg_sigma`` 25 voxels with every node within ``3 reg_sigma`` as a
+        neighbour, ``reg_absolute=0.3`` (without it refinement creeps into
+        narrow notches instead of converging) and no reliability outputs.
+        Radius and tibia: ``rho_c`` fixed at 1000 mg HA/cm³ (the scanner is
+        calibrated; the estimate came out 1090–1144) and up to 300 solver
+        iterations (the tibia's full fits need about 270). Knee: normals
+        unconstrained (the whole periarticular surface, not only Table 1's
+        subchondral plate) and ``rho_c`` estimated.
+
+        ``"ct_knee"`` (clinical CT of the knee; give the scan's ``spacing``):
+        profiles 4 mm out and 8 mm in at 0.25 mm, 50 Taubin iterations,
+        ``rho_c`` estimated, every parameter a field (the trabecular density
+        varies from the epiphyses to the diaphyseal marrow), guesses and
+        bounds for a thick, blurred cortex, ``reg_sigma`` 3 mm, multigrid
+        spacings 16, 8, 4 and 2 mm.
+
+        ``overrides`` replace any field.
+        """
+        if preset in ("radius_tibia", "knee"):
+            knee = preset == "knee"
+            base = replace(cls.table1(preset, voxel), inside=5.0, grid_step=4, reliability=False,
+                           reg_sigma=25 * voxel, reg_neighbours=None, reg_cutoff=3.0, reg_absolute=0.3)
+            if knee:
+                base = replace(base, normal_constraint="none", rho_c="estimate")
+            else:
+                base = replace(base, max_iterations=300)
+        elif preset == "ct_knee":
+            base = cls(
+                spacing=(voxel,) * 3,
+                outside=4.0,
+                inside=8.0,
+                resolution=0.25,
+                taubin_iterations=50,
+                taubin_passband=0.1,
+                global_params=(),
+                rho_c="estimate",
+                init=(0.0, 2.0, 0.5, 0.0, 100.0),
+                lower=(-4.0, 0.05, 0.05, -300.0, -300.0),
+                upper=(8.0, 8.0, 2.0, 400.0, 1200.0),
+                method="regularized",
+                multigrid_spacings=(16.0, 8.0, 4.0, 2.0),
+                reg_sigma=3.0,
+                reg_neighbours=500,
+            )
+        else:
+            raise ValueError('preset must be "radius_tibia", "knee" or "ct_knee"')
+        return replace(base, **overrides)
+
+    @classmethod
+    def table1(cls, site: Literal["radius_tibia", "knee"], voxel: float = 0.0607, **overrides) -> "Options":
+        """The parameters of Table 1 of Neeteson & Boyd (2025) for ``site``
+        (HR-pQCT), as published.
 
         Isotropic voxels of size ``voxel`` (mm), array axis 0 the scan axis,
         regularised method. Taubin smoothing 100 iterations (pass-band 0.1,
@@ -436,7 +519,8 @@ class RefineOptions:
     """Options of :func:`refine_segmentation`.
 
     refine_iterations
-        Maximum number of move/refit iterations.
+        Maximum number of move/refit iterations (default 60; real scans
+        converge in about 10–35).
     relaxation
         Under-relaxation ``alpha`` in (0, 1]: each iteration moves vertices by
         ``alpha * (m - t/2)`` along the sampling normal.
@@ -472,11 +556,13 @@ class RefineOptions:
         ``message``) when for this many fits since the last full fit the
         displacement has not fallen below 95% of its best, the number of
         vertices still moving one way has not reached a new low, and no
-        further region has frozen.
+        further region has frozen (default 8; never fewer than the 8 moves
+        the convergence test looks back over).
     region_radius
-        Convergence by direction: a vertex whose last 5 moves all point the
-        same way (and add up to more than 0.05 voxel) is still moving,
-        however slowly; one whose moves change sign is settling. Refinement
+        Convergence by direction: a vertex whose last 8 moves all point the
+        same way (and add up to more than a quarter of a voxel) is still
+        moving, however slowly, unless they decay to a rest within that; one
+        whose moves change sign is settling. Refinement
         has converged when no region of this radius (default 5 voxels) is
         mostly still moving: a narrow band that still moves (a surface
         zipping into a concavity) holds it up, a few scattered vertices do
@@ -486,7 +572,7 @@ class RefineOptions:
         and extract a new mesh every iteration, instead of moving the same
         vertices: the node spacing stays even and the surface cannot fold,
         however far it moves. ``smoothing_iterations`` is then unused.
-        Default on (with ``freeze``), as on the clinical knee CT.
+        Default on.
     freeze
         Regional convergence: a node is *still* once, for
         ``freeze_patience`` consecutive iterations, it moved less than
@@ -502,7 +588,10 @@ class RefineOptions:
         ``freeze_thaw`` in total (largest nearby move summed over iterations;
         default 1 voxel). ``rho_c`` and the
         densities are fixed after the initial fit, and the whole surface is
-        fitted once more at the end.
+        fitted once more at the end. Default on; off in the HR-pQCT
+        presets, where frozen regions sat up to a voxel from where the
+        verifying full fit put them, and refitting every node cost no more
+        time.
     scanner_passes, scanner_relaxation, scanner_tolerance
         The scanner parameters (the volumetric model's PSF, a global
         ``sigma``, an estimated ``rho_c``) are held through a refinement
@@ -516,13 +605,27 @@ class RefineOptions:
         ratio ``r`` are moved the rest of the way at once, ``d r/(1 - r)``
         from the last move ``d`` (Aitken's extrapolation), averaged over
         their region and capped at the largest move (default on).
+    cut_faces
+        The faces of the image that may cut the bone, as
+        ``((first, last), (first, last), (first, last))`` per array axis;
+        default the two ends of axis 0, the first and last slices, where
+        scans cut bone off. A listed face is a cut end, left open, only where
+        the bone crosses it (meets it over at least half the sections just
+        inside it). Every other face is padded with voxels that hold no data,
+        so the surface can lie against it without opening there: a bone that
+        only comes near the edge, or that the field of view clips along its
+        side. List a side face only if the protocol cuts bone there.
 
     Refinement has converged when a full fit leaves no region of the surface
-    still moving one way: a vertex is still moving if its last 5 moves all
-    have the same sign and add up to more than 0.01 voxel.
+    still moving one way: a vertex is still moving if its last 8 moves all
+    have the same sign and add up to more than a quarter of a voxel (unless
+    they decay to a rest within that).
+
+    :meth:`RefineOptions.preset` gives the settings for a site and scanner,
+    to go with :meth:`Options.preset`.
     """
 
-    refine_iterations: int = 20
+    refine_iterations: int = 60
     relaxation: float = 0.5
     tolerance: Optional[float] = None
     smoothing_iterations: int = 2
@@ -532,7 +635,7 @@ class RefineOptions:
     verbose: bool = True
     label: str = ""
     edge_ratio: float = 0.1
-    stall_iterations: int = 5
+    stall_iterations: int = 8
     region_radius: Optional[float] = None
     level_set: bool = True
     freeze: bool = True
@@ -546,6 +649,25 @@ class RefineOptions:
     scanner_relaxation: float = 0.5
     scanner_tolerance: float = 0.01
     extrapolate: bool = True
+    cut_faces: Tuple[Tuple[bool, bool], Tuple[bool, bool], Tuple[bool, bool]] = (
+        (True, True), (False, False), (False, False))
+
+    @classmethod
+    def preset(cls, preset: Literal["radius_tibia", "knee", "ct_knee"], **overrides) -> "RefineOptions":
+        """Refinement settings for a site and scanner, to go with
+        :meth:`Options.preset`: the defaults, except on HR-pQCT
+        (``"radius_tibia"``, ``"knee"``), where freezing is off (frozen
+        regions sat up to a voxel from where the verifying full fit put them,
+        which set them moving again, and refitting every node cost no more
+        time). ``overrides`` replace any field.
+        """
+        if preset in ("radius_tibia", "knee"):
+            base = cls(freeze=False)
+        elif preset == "ct_knee":
+            base = cls()
+        else:
+            raise ValueError('preset must be "radius_tibia", "knee" or "ct_knee"')
+        return replace(base, **overrides)
 
     def _to_core(self) -> dict:
         d = asdict(self)

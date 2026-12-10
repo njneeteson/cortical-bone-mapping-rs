@@ -5,7 +5,7 @@
 //! classes) lives in the Python package `python/cortical_bone_mapping_rs/`,
 //! which passes a flat dict of options. Images of any common numeric dtype
 //! are sampled in place without conversion; masks arrive as `uint8`.
-//! The crate's log records go to Python's `logging` ([`logs`]).
+//! The crate's log records go to Python's `logging` (the `logs` module).
 
 mod convert;
 mod fitting;

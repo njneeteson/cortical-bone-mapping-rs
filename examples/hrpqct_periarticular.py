@@ -22,9 +22,9 @@ Pipeline:
    tibia the label overlapping the provided bone mask most,
    ``cbm.bone_hulls`` with a 4 mm closing;
 3. ``cbm.refine_bones`` on the tibia (the other bones excluded) with the 1D
-   global regularised method, with the step and the spectral profile model
-   (HR-pQCT settings below), at most 15 moves (beyond about 5 the moves are below half a voxel and the masks
-   barely change);
+   global regularised method, with the step and the spectral profile model,
+   and the library's HR-pQCT knee presets (``cbm.Options.preset`` and
+   ``cbm.RefineOptions.preset``);
 4. comparison in the region: each column of the regions from their bottom
    through the bone's top (the articular surface) and 1 mm above it.
    Labels: cortex, trabecular (bone that is not cortex), background; Dice
@@ -57,19 +57,17 @@ from aim import read_aim
 VOXEL = 0.0607  # mm
 BONE_THRESHOLD = 320.0  # mg HA/cm³, for our start's bone labels
 CLOSING_MM = 4.0
-SIGMA_VOXELS = 25  # σ_reg in voxels
 METHODS = ("regularized", "spectral", "spectral-node")
-SETTINGS = dict(rho_c="estimate", normal_constraint="none", progress_every=0, grid_step=4, inside=5.0,
-                reg_sigma=SIGMA_VOXELS * VOXEL, reg_cutoff=3.0, reliability=False)
+PRESET = "knee"  # cbm.Options.preset and cbm.RefineOptions.preset
+SETTINGS = dict(progress_every=0)  # beside the preset
 METHOD_SETTINGS = {
     "regularized": {},
     "spectral": dict(profile_model="spectral"),
     "spectral-node": dict(profile_model="spectral", spectral_texture="node"),
 }
-REFINE = dict(refine_iterations=15)
 REGION_ABOVE_MM = 1.0  # the comparison region reaches this far above the bone's top
-INPUTS = dict(voxel=VOXEL, threshold=BONE_THRESHOLD, closing=CLOSING_MM, settings=SETTINGS,
-              methods=METHOD_SETTINGS, refine=REFINE, region_above=REGION_ABOVE_MM)
+INPUTS = dict(voxel=VOXEL, threshold=BONE_THRESHOLD, closing=CLOSING_MM, preset=PRESET, settings=SETTINGS,
+              methods=METHOD_SETTINGS, region_above=REGION_ABOVE_MM)
 LOG = Path(tempfile.gettempdir()) / "cbm_hrpqct_periarticular.log"
 
 
@@ -89,8 +87,9 @@ def read_scan(folder, name):
 def slab_box(cort, trab, roi, sp):
     """The slab (voxel slices) around the regions (module documentation)."""
     bone = cort | trab
-    pad_in = int(np.ceil((SETTINGS["inside"] + 1.0) / sp[0]))
-    pad_out = [int(np.ceil((5.0 + 1.0) / s)) for s in sp]  # the preset's 5 mm outside, + 1 mm
+    preset = cbm.Options.preset(PRESET, voxel=VOXEL)
+    pad_in = int(np.ceil((preset.inside + 1.0) / sp[0]))
+    pad_out = [int(np.ceil((preset.outside + 1.0) / s)) for s in sp]
     z = np.flatnonzero(roi.any((1, 2)))
     cols = roi.any(0)
     top = int(np.flatnonzero(bone[:, cols].any(1)).max())
@@ -134,18 +133,6 @@ def start(img, ref_bone, sp):
     return labels, tib, starts
 
 
-def method_options(method, starts, tib, sp):
-    """The HR-pQCT options, with the neighbour count reaching 3 σ_reg at the
-    node spacing of the starting surface."""
-    base = cbm.Options.preset("knee", voxel=VOXEL, spacing=sp, method="regularized", **SETTINGS,
-                              **METHOD_SETTINGS[method])
-    v, f, _ = cbm.mask_surface(starts == tib, sp, options=base)
-    tri = v[f]
-    area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1).sum()
-    k = int(np.ceil(np.pi * (3 * SETTINGS["reg_sigma"]) ** 2 / (area / len(v))))
-    return cbm.Options(**{**base.__dict__, "reg_neighbours": k})
-
-
 def dice(a, b):
     return float(2 * (a & b).sum() / max(1, a.sum() + b.sum()))
 
@@ -184,8 +171,9 @@ def for_figures(img, sp, ref, region, runs):
 
 def run_method(method, img, starts, tib, sp, ref_lab, region):
     t0 = time.perf_counter()
-    options = method_options(method, starts, tib, sp)
-    rr = cbm.refine_bones(img, starts, sp, bones=[tib], options=options, verbose=False, masks=True, **REFINE)[tib]
+    options = cbm.Options.preset(PRESET, voxel=VOXEL, spacing=sp, **SETTINGS, **METHOD_SETTINGS[method])
+    rr = cbm.refine_bones(img, starts, sp, bones=[tib], options=options, refine=cbm.RefineOptions.preset(PRESET),
+                          verbose=False, masks=True)[tib]
     elapsed = time.perf_counter() - t0
     lab = labels_of(rr.cortical_mask, rr.periosteal_mask)
     row = dict(time_s=round(elapsed, 1), moves=len(rr.history) - 1, converged=bool(rr.converged),
@@ -326,23 +314,19 @@ METHOD_LABELS = {"regularized": "1D regularised, step", "spectral": "1D regulari
 
 
 def fig_convergence(d, plt):
-    """Per method and fit: the displacement it implies (RMS and the largest
-    regional RMS) against the tolerances, the mask's change in the move that
-    followed, and the fit's iterations."""
-    vox = min(d["spacing"])
+    """Per method and fit: the vertices still moving one way (converged at
+    none), the mask's change in the move that followed, and the fit's
+    iterations."""
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.2), layout="constrained")
     for method in METHODS:
         h = d["runs"][method]["history"]
         k = np.arange(len(h))
-        line, = axes[0].plot(k, [e["rms_displacement"] / vox for e in h], "o-", label=METHOD_LABELS[method])
-        axes[0].plot(k, [e["max_regional_rms"] / vox for e in h], "s--", color=line.get_color(), alpha=0.6)
+        line, = axes[0].plot(k, [max(e["still_moving"], 0.5) for e in h], "o-", label=METHOD_LABELS[method])
         moved = [e["mask_change"] for e in h[:-1]]
         axes[1].plot(k[:-1], moved, "o-", color=line.get_color())
         axes[2].plot(k, [e["fit_iterations"] for e in h], "o-", color=line.get_color())
-    axes[0].axhline(0.1, color="k", lw=0.8, ls=":")
-    axes[0].axhline(0.2, color="k", lw=0.8, ls="--")
-    axes[0].set(yscale="log", xlabel="fit", ylabel="displacement implied (voxels)",
-                title="RMS (solid) and largest regional RMS (dashed);\ntolerances 0.1 and 0.2 voxel")
+    axes[0].set(yscale="log", xlabel="fit", ylabel="vertices (0 drawn at 0.5)",
+                title="vertices in regions still moving one way")
     axes[0].legend(fontsize=8)
     axes[1].set(yscale="log", xlabel="move after fit", ylabel="mask change (voxels)",
                 title="voxels that changed side, as a mean depth\nover the surface")

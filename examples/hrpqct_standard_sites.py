@@ -1,8 +1,9 @@
 """HR-pQCT standard sites: the ultradistal radius and tibia, refined from our
 own start with the 1D global regularised method, with the step and the
-spectral profile model, and compared with the scans' provided compartments
-(the periosteal, cortical and trabecular masks of the standard analysis)
-and bone segmentations (see ``docs/notes/standard_sites.md``).
+spectral profile model (without and with cortical pores), and compared with
+the scans' provided compartments (the periosteal, cortical and trabecular
+masks of the standard analysis) and bone segmentations (see
+``docs/examples.md``, "HR-pQCT radius and tibia").
 
 The scans (XtremeCT II, 60.7 µm voxels, 168 slices; one participant's left
 radius at time point 0 and left tibia at time points 0 and 1) are not part
@@ -15,10 +16,9 @@ Pipeline, per scan:
 
 1. our start: bones labelled at 320 mg HA/cm³ (``cbm.label_bones``), the
    radius or tibia the largest, ``cbm.bone_hulls`` with a 4 mm closing;
-2. ``cbm.refine_bones`` on that bone (the ulna or fibula excluded), the
-   radius/tibia preset (normals in the transverse plane) with profiles 5 mm
-   in, ``rho_c`` estimated, the surface on every 4th voxel, ``reg_sigma`` 25
-   voxels with neighbours reaching 3 σ; at most 60 moves;
+2. ``cbm.refine_bones`` on that bone (the ulna or fibula excluded) with the
+   library's radius/tibia presets (``cbm.Options.preset`` and
+   ``cbm.RefineOptions.preset``);
 3. outputs: convergence, the spectral model's estimates, the fitted
    thickness per node, and Ct.Th, the mean local thickness
    (local-thickness-rs) of the refined cortical mask, refined and provided;
@@ -31,7 +31,12 @@ Pipeline, per scan:
    refined cortex and in the refined trabecular region, of the provided
    trabecular bone in the refined trabecular region and in the refined
    cortex, and of the provided bone outside the refined bone. All leave out
-   ``MARGIN_MM`` at each end of the stack, where the bone is cut.
+   ``MARGIN_MM`` at each end of the stack, where the bone is cut. And the
+   large pores of the provided cortex (dark components of at least
+   ``PORE_VOXELS`` voxels, darker than halfway from the cortex's median to
+   soft tissue, not touching the trabecular region, and at least 3 voxels
+   from both provided surfaces): the share of their voxels in the refined
+   cortex, trabecular region and background.
 
 Writes to the repository a summary only: the statistics per scan and
 method (``results/hrpqct_standard_sites.json``, without the per-fit
@@ -65,15 +70,15 @@ VOXEL = 0.0607  # mm
 SCANS = ("radius_t0", "tibia_t0", "tibia_t1")  # site and time point; files found by find_scans
 BONE_THRESHOLD = 320.0  # mg HA/cm³
 CLOSING_MM = 4.0
-SIGMA_VOXELS = 25
-METHODS = ("regularized", "spectral")
-SETTINGS = dict(rho_c="estimate", progress_every=0, grid_step=4, inside=5.0, reg_sigma=SIGMA_VOXELS * VOXEL,
-                reg_cutoff=3.0, reliability=False)
-METHOD_SETTINGS = {"regularized": {}, "spectral": dict(profile_model="spectral")}
-REFINE = dict(refine_iterations=60)
+METHODS = ("regularized", "spectral", "spectral_pores")
+PRESET = "radius_tibia"  # cbm.Options.preset and cbm.RefineOptions.preset
+SETTINGS = dict(progress_every=0)  # beside the preset
+METHOD_SETTINGS = {"regularized": {}, "spectral": dict(profile_model="spectral"),
+                   "spectral_pores": dict(profile_model="spectral", spectral_pores=True)}
+PORE_VOXELS = 30
 MARGIN_MM = 0.5  # left out of Ct.Th at each end of the stack
-INPUTS = dict(voxel=VOXEL, scans=SCANS, threshold=BONE_THRESHOLD, closing=CLOSING_MM, settings=SETTINGS,
-              methods=METHOD_SETTINGS, refine=REFINE, margin=MARGIN_MM)
+INPUTS = dict(voxel=VOXEL, scans=SCANS, threshold=BONE_THRESHOLD, closing=CLOSING_MM, preset=PRESET,
+              settings=SETTINGS, methods=METHOD_SETTINGS, margin=MARGIN_MM, pore_voxels=PORE_VOXELS)
 
 
 SITE_CODES = {"RL": "radius", "TL": "tibia"}
@@ -153,6 +158,31 @@ def containment(lab, cort, trab, keep):
                 bone_outside=share(c | t, lab == 0))
 
 
+def large_pores(img, ref, keep):
+    """The provided cortex's large pores (module documentation)."""
+    from scipy import ndimage
+
+    c = ref == 1
+    soft = np.median(img[ndimage.binary_dilation(ref > 0, iterations=12)
+                         & ~ndimage.binary_dilation(ref > 0, iterations=4)])
+    dark = c & (img < 0.5 * (np.median(img[ndimage.binary_erosion(c, iterations=2)]) + soft))
+    lab, n = ndimage.label(dark)
+    size = np.bincount(lab.ravel(), minlength=n + 1)
+    touch = np.bincount(lab[ndimage.binary_dilation(ref == 2, iterations=2)].ravel(), minlength=n + 1)
+    big = (size >= PORE_VOXELS) & (touch == 0)
+    big[0] = False
+    inner = (ndimage.distance_transform_edt(ref > 0) >= 3) & (ndimage.distance_transform_edt(ref != 2) >= 3)
+    return big[lab] & inner & keep
+
+
+def pores_labelled(lab, pores):
+    """Shares of the pores' voxels in the refined cortex, trabecular region
+    and background."""
+    v = lab[pores]
+    return dict(voxels=int(pores.sum()), cortex=float(np.mean(v == 1)), trabecular=float(np.mean(v == 2)),
+                background=float(np.mean(v == 0)))
+
+
 def start(img, sp):
     """Our start: bone labels, the largest bone's label, the starting masks."""
     labels, _ = cbm.label_bones(img, BONE_THRESHOLD, min_size=100000)
@@ -160,23 +190,11 @@ def start(img, sp):
     return labels, 1, starts
 
 
-def method_options(method, starts, bone, sp):
-    """The preset, with the neighbour count reaching 3 σ_reg at the node
-    spacing of the starting surface."""
-    base = cbm.Options.preset("radius_tibia", voxel=VOXEL, spacing=sp, method="regularized", **SETTINGS,
-                              **METHOD_SETTINGS[method])
-    v, f, _ = cbm.mask_surface(starts == bone, sp, options=base)
-    tri = v[f]
-    area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1).sum()
-    k = int(np.ceil(np.pi * (3 * SETTINGS["reg_sigma"]) ** 2 / (area / len(v))))
-    return cbm.Options(**{**base.__dict__, "reg_neighbours": k})
-
-
-def run_method(method, img, starts, bone, sp, ref, cort, trab):
+def run_method(method, img, starts, bone, sp, ref, cort, trab, pores):
     t0 = time.perf_counter()
-    options = method_options(method, starts, bone, sp)
-    rr = cbm.refine_bones(img, starts, sp, bones=[bone], options=options, verbose=False, masks=True,
-                          **REFINE)[bone]
+    options = cbm.Options.preset(PRESET, voxel=VOXEL, spacing=sp, **SETTINGS, **METHOD_SETTINGS[method])
+    rr = cbm.refine_bones(img, starts, sp, bones=[bone], options=options, refine=cbm.RefineOptions.preset(PRESET),
+                          verbose=False, masks=True)[bone]
     elapsed = time.perf_counter() - t0
     lab = labels_of(rr.cortical_mask, rr.periosteal_mask)
     keep = np.zeros(img.shape, bool)
@@ -189,7 +207,8 @@ def run_method(method, img, starts, bone, sp, ref, cort, trab):
                thickness_p5_mm=float(np.percentile(t, 5)), thickness_p95_mm=float(np.percentile(t, 95)),
                ct_th_mm=mean_thickness(lab == 1, keep, sp),
                cortex_mm3=float((lab == 1).sum() * np.prod(sp)), bone_mm3=float((lab > 0).sum() * np.prod(sp)),
-               reference=compare(lab, ref, keep, sp), containment=containment(lab, cort, trab, keep))
+               reference=compare(lab, ref, keep, sp), containment=containment(lab, cort, trab, keep),
+               large_pores=pores_labelled(lab, pores))
     if "spectral" in r.info:
         row["spectral"] = r.info["spectral"]
     print(method, row, flush=True)
@@ -207,7 +226,9 @@ def run_scan(folder, name):
     keep[m:img.shape[0] - m] = True
     provided = dict(ct_th_mm=mean_thickness(ref == 1, keep, sp), cortex_mm3=float((ref == 1).sum() * np.prod(sp)),
                     bone_mm3=float((ref > 0).sum() * np.prod(sp)))
-    runs = {m: run_method(m, img, starts, bone, sp, ref, cort, trab) for m in METHODS}
+    pores = large_pores(img, ref, keep)
+    runs = {m: run_method(m, img, starts, bone, sp, ref, cort, trab, pores) for m in METHODS}
+    del pores
     # what the figures need, on the bone's box padded by 1 mm
     lab = runs[METHODS[0]]["labels"] > 0
     idx = [np.flatnonzero(lab.any(tuple(j for j in range(3) if j != i))) for i in range(3)]
@@ -224,7 +245,8 @@ def run_scan(folder, name):
 # ------------------------------------------------------------------ figures
 
 CORTEX, TRAB, MISS = (0.1, 0.85, 0.2), (0.15, 0.45, 1.0), (1.0, 0.1, 0.1)
-METHOD_LABELS = {"regularized": "1D regularised, step", "spectral": "1D regularised, spectral"}
+METHOD_LABELS = {"regularized": "1D regularised, step", "spectral": "1D regularised, spectral",
+                 "spectral_pores": "1D regularised, spectral with pores"}
 CLIM = (-200.0, 1400.0)  # mg HA/cm³
 def title(scan):
     site, tp = scan.split("_")
@@ -313,7 +335,7 @@ def fig_convergence(data, plt):
     (converged at none) and the mask's change in the move that followed."""
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.4), layout="constrained")
     for name, d in data.items():
-        for method, ls in zip(METHODS, ("--", "-")):
+        for method, ls in zip(METHODS, ("--", "-", ":")):
             h = d["runs"][method]["history"]
             k = np.arange(len(h))
             line, = axes[0].plot(k, [max(e["still_moving"], 0.5) for e in h], "o" + ls, ms=4,

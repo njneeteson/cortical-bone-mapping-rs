@@ -46,6 +46,12 @@ pub struct SpectralInfo {
     /// Median over the textures that are on: the cortex's texture amplitude
     /// relative to the trabeculae's (`κ`, in `[0, 1]`).
     pub texture_cortex: f64,
+    /// Cortical pores (0 when not modelled or none found): the fraction of
+    /// the cortex's samples in pores, a pore's mean length along the profile
+    /// (physical units) and its mean depth below the cortical density.
+    pub pore_fraction: f64,
+    pub pore_length: f64,
+    pub pore_depth: f64,
 }
 
 /// Diagnostics of a fit.

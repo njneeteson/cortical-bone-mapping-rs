@@ -154,6 +154,7 @@ impl<'a> Problem<'a> {
             tex: sm.texture(i),
             noise: &sm.noise,
             gate: sm.gate,
+            pores: sm.pores.as_ref(),
         }
     }
 
@@ -288,11 +289,12 @@ impl<'a> Problem<'a> {
         let ch = smoothed_channels(lay, sm);
         let xs: Vec<&[f64]> = ch.iter().map(|&(fi, _)| nf[fi].as_slice()).collect();
         let coefs: Vec<f64> = ch.iter().map(|&(_, c)| sm.coef[c]).collect();
+        let offsets: Vec<Option<&[f64]>> = ch.iter().map(|&(_, c)| sm.offsets[c]).collect();
         match gfield {
-            None => smoothing_cost(sm.op, &xs, &coefs, None),
+            None => smoothing_cost(sm.op, &xs, &offsets, &coefs, None),
             Some(gfield) => {
                 let mut grads = channel_refs(gfield, &ch);
-                smoothing_cost(sm.op, &xs, &coefs, Some(&mut grads))
+                smoothing_cost(sm.op, &xs, &offsets, &coefs, Some(&mut grads))
             }
         }
     }

@@ -35,7 +35,7 @@ SITES = {
     "proximal_femur": dict(title="Proximal femur (clinical CT, 0.75 × 0.75 × 1 mm)",
                            sampling=dict(outside=2.5, inside=7.0), k=128, tied=False, spacings=(8.0, 4.0, 2.0)),
 }
-REFINE = dict(refine_iterations=50)
+REFINE = {}  # the library's refinement defaults
 MARGIN = 3  # end slices of the shafts left out of the mask metrics
 INPUTS = dict(sites=SITES, refine=REFINE, seed=1)
 

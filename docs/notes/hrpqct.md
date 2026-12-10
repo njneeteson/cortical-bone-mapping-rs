@@ -4,10 +4,202 @@ orphan: true
 
 # HR-pQCT: progress and decisions
 
-A working log while the method is made to work on HR-pQCT (TRIKNEE, the
-right proximal tibia of participant 22, scans TR_1–3, used with the
-participant's permission). Newest first. Each entry says what was found,
-what was decided, and why.
+A working log while the method is made to work on HR-pQCT: TRIKNEE (the
+right proximal tibia of participant 22, scans TR_1–3) and, since
+2026-12-07, XtremeCT II scans of one participant's distal radius and tibia
+at the standard sites, all used with the participants' permission. Newest
+first. Each entry says what was found, what was decided, and why; older
+entries are kept as written, so later ones may supersede them.
+
+## Where things stand (2026-12-09)
+
+- **Refinement converges on the phantoms, the clinical knee and the
+  standard sites.** Every phantom, every global fit on the knee (8 of 8
+  bones, `ct_knee` preset), and all nine standard-site refinements (19–36
+  moves, `radius_tibia` preset). Convergence is judged by the direction of
+  each vertex's last 8 moves, not their size.
+- **Settings by site.** `Options.preset` and `RefineOptions.preset`
+  (`radius_tibia`, `knee`, `ct_knee`) hold what works per site and scanner;
+  the library's defaults stay the paper's. Which image faces may cut bone
+  is `RefineOptions.cut_faces` (by default the first and last slices).
+- **Standard sites.** Periosteal surface within 0.03–0.07 mm on average of
+  the provided masks; the refined cortex 0.06–0.27 mm thinner, mostly at
+  the endosteal surface.
+- **Open: TRIKNEE TR_1 does not converge** with the knee preset (60 moves;
+  the spectral model stalls or thins its plate to a line). Documented as a
+  known limitation; to be fixed in a new branch.
+- **Open, otherwise:** the cortex is thinner than the provided masks; the
+  tibia's full fits are slow (up to 270 Gauss–Newton iterations); accuracy
+  against expert-corrected masks and precision over repeat scans are the
+  next evaluation.
+
+## Site presets and cut faces (2026-12-09)
+
+### Smoothing operator memory
+
+The benchmark rerun showed the regularised and spectral fits with 500
+neighbours at 1.41 GB peak on 134 000 nodes, against 0.79 GB before.
+Building the operator from every node within the cut-off (for the presets)
+had changed its construction to append rows block by block, and the
+storage grew by doubling, holding up to three times the operator while it
+copied. Fixed: the storage is sized once (`n k` for the k nearest, else
+from the first block's mean row), and a block is at most a sixteenth of
+the rows. The peak is back to 47, 195 and 789 MB at the three sizes; the
+operator is unchanged.
+
+### Presets instead of global defaults
+
+Making the standard sites' settings the library's defaults (`reg_absolute`
+0.3, no freezing) broke the clinical knee: with them the regularised and
+spectral fits hit 60 moves on 5–6 of the 8 bones, where the old defaults
+had converged on all 8 in 9–21 moves. What works depends on the site and
+scanner, so it goes in presets, not defaults. The defaults are back to the
+paper's penalty with freezing; `Options.preset` and `RefineOptions.preset`
+give `radius_tibia` and `knee` (HR-pQCT: `reg_absolute` 0.3, no freezing,
+profiles 5 mm in, the surface on every 4th voxel, `reg_sigma` 25 voxels)
+and `ct_knee` (the clinical knee's settings). The paper's parameters stay
+available as `Options.table1`.
+
+### A tibia clipped at the side
+
+After the cut-end fix (2026-12-08) the spectral fit of the tibia at time
+point 0 stalled after 42 moves, with 118 vertices creeping and the surface
+up to 2.1 mm (periosteal) and 4.1 mm (endosteal) from the provided masks,
+where it had converged in 31 moves within 0.5 and 1.1 mm. Holding
+everything else at the earlier run's settings (500 smoothing neighbours,
+the stall test at 5) did not bring it back; putting back the old padding
+rule did (29 moves, 0.44 and 1.09 mm).
+
+The field of view clips the tibia along one side, on both time points: the
+bone meets the last face of axis 2 over a strip about 20 voxels wide down
+all 168 slices (3 376 voxels, 3.5 % of its largest section), and its
+section hardly changes inwards (3 752 voxels 9 voxels in). The old, global
+test padded that face; the local test called it a cut end, so the surface
+opened there and crept into the bone. By the section alone a side the
+field of view clips looks like a cut end.
+
+Decision (user): which faces may cut bone is set by the scanning protocol,
+not inferred. `RefineOptions.cut_faces`, per array axis (first face, last
+face), by default only the first and last slices, where scans cut bone
+off. A listed face is still a cut end only where the bone crosses it (the
+local test); every other face is padded. All nine standard-site
+refinements then converge, in 16–38 moves, with the earlier accuracy
+(tibia spectral: periosteal maximum 0.47–0.56 mm, endosteal 1.14–1.34 mm).
+TRIKNEE's slab is padded at its sides either way (only its first slices
+are cut), so its behaviour does not change.
+
+### TRIKNEE with the knee preset
+
+With 60 moves instead of 15, the regularised fit still does not converge:
+the vertices still moving one way fall steadily (180 000 after 3 moves,
+19 000 after 36, 6 500 after 60), but bone Dice falls with them (0.981
+after 15 moves, 0.974 after 60), the mean thickness grows (0.70 to
+0.78 mm) and the run takes 52 min. The slow creep is the open problem of
+2026-12-05 (refinement where the profiles barely fix the edge), not a
+regression.
+
+The spectral model does worse with the longer run. With the texture per
+scan it reaches 60 moves with about 43 000 vertices still moving one way
+(it was near 90 000 for most of the run); per node it stalls after 46
+moves (no progress in 8 fits, 42 000 moving). Its plate thins move by move
+to a line one or two voxels thick (mean thickness 0.15 to 0.08 mm): cortex
+Dice 0.11 and 0.14 (0.55 and 0.52 after 15 frozen moves), Ct.Th 0.17 mm,
+bone Dice 0.970 and 0.977 (0.993).
+
+Decision (user): note this as a known limitation in the examples, finish
+and merge the spectral branch, and fix the periarticular creep in a new
+branch.
+
+## Convergence and the standard sites (2026-12-08)
+
+### Refinement's convergence
+
+On the radius and tibia, no refinement converged: a few vertices kept being
+called still moving. The user asked to see every vertex that keeps drifting
+inwards, and to have either an extrapolated limit or an oscillation declared
+converged, never a stall. Found and changed:
+
+- **Chance runs of one sign.** With 5 moves, a still vertex whose moves are
+  noise has the same sign in all of them one time in 16, so every fit
+  flagged a few. The window is now 8 moves ($2^{-7} = 1/128$ by chance), and
+  the floor a quarter voxel over the window: the fits' scatter left patches
+  of a few vertices wandering at 0.01–0.05 voxel per move, in a different
+  place every run, while a drift into a dent (0.04 voxel per move, 0.3 over
+  the window) is still caught. A drift below the floor would take more than
+  30 moves to change the mask by a voxel.
+- **Decays.** A one-signed run whose moves shrink is not moving if what is
+  left of it, $d_n r / (1 - r)$ with $r$ the median ratio of consecutive
+  moves, is within the floor. The median, because a jump after a few near
+  zero moves made the first-to-last ratio meaningless.
+- **Stalls.** Patience is at least the window: a vertex can't be shown
+  settled in fewer moves than it takes to fill one.
+- **Frozen regions** (`freeze`) count as settled, and the tibia showed why
+  freezing is off in the example: frozen regions sat up to a voxel from
+  where the verifying full fit put them, so it kept unfreezing them. With
+  freezing off the tibia took no longer.
+- **Drift at notches.** The remaining drifts were at narrow notches in the
+  periosteal surface, where the relative smoothing ($\lVert\omega m\rVert^2$)
+  pulls a vertex along with its neighbours' moves at every fit. Absolute
+  smoothing (`reg_absolute`, $\beta$) smooths a fraction of the surface's
+  shape instead ([method](../method.md)). The user judged every $\beta > 0$
+  good on the periosteal surface; $\beta$ = 1 over-smooths, and 0.1 left the
+  tibia stalled with 14 vertices, so the example uses 0.3.
+- **Not a solver problem.** A node with "data weight 3.37e-5 of 8.76e-1" in
+  the log looked like a penalty-dominated node; the second number is the
+  total, not the node's. Two solver changes made on that reading were
+  reverted.
+
+### Cortical density
+
+The cortex then came out thin (endosteal surface too far out, as the user
+saw). With the calibrated intensities, a fixed $\rho_c$ is an option:
+estimated 1090 (tibia) and 1144 (radius) mg HA/cm³, 1200 worse, 1000 best on
+both, still 0.15–0.25 mm thinner than the provided masks. The example fixes
+1000. The tibia's full fits need up to about 270 Gauss–Newton iterations
+(the radius 39–66), so the example allows 300.
+
+### Results at the standard sites
+
+The example, all three scans, step, spectral and spectral with pores: all nine refinements converge, in 19–33 moves (before: none, 31–60
+moves). Cortex Dice 0.945–0.960 (step) and 0.924–0.947 (spectral), against
+0.90–0.94 before; Ct.Th 0.06–0.27 mm thinner than provided (before
+0.15–0.4). Tibia time points 0 and 1 agree to 0.02 mm in Ct.Th.
+
+### Cut ends taken for caps
+
+With the stricter test, the other examples
+took 2–4 times more moves, and some stopped converging: the proximal femur
+phantom lost accuracy with every move (volumetric Ct.Th RMSE 0.14 to
+0.30 mm), and the knee correction stalled with about 400 vertices moving
+inwards at 0.15–0.25 voxel per move for 23 moves. All of them were at the
+image's last slices, where the femoral shaft leaves the image: the surface
+there had closed over the shaft and was eating into it. Refinement pads the
+image faces a bone is not cut by, and a face counted as cut only if the
+mask met it over half the bone's largest section parallel to it. A knee's
+shafts meet their faces over 18–27% of the section through the condyles or
+plateau, so every shaft end in the knee was padded, capped and fitted as
+bone surface. The old size-based convergence stopped before it showed. The
+test is now local: half the largest section within the padding margin of
+the face. Every real cut end measured (knee, radius, tibia, TRIKNEE) has a
+face section 0.97–1.02 times the one 4 voxels in; a rounded bone grazing a
+face, about a third. The knee correction then converges in 16 moves with
+the shaft open to the last slice.
+
+After the fix: every phantom refinement converges in 8–10 moves, the femur
+back to its accuracy (volumetric Ct.Th RMSE 0.139 mm, cortex Dice 0.953,
+from 0.941). On the knee the regularised, spectral and volumetric fits
+converge on all eight bones in 9–21 moves (the volumetric left tibia and
+femur had stalled), with bone outside within 0.5 cm³ of before. The
+TRIKNEE slab is unchanged (its faces were already cut). The cost is the
+window: no refinement settles in fewer than eight moves, against 2–7
+before.
+
+### Open
+
+Freezing is still on by default in the library; the cortex is still
+thinner than the provided one; the tibia's full fits are slow; whether a
+fixed $\rho_c$ holds over other scanners and sites is for the evaluation on
+more data (accuracy against expert-corrected masks, RMS%CV over repeats).
 
 ## Open issues after the spectral model (2026-12-05)
 
@@ -89,7 +281,8 @@ converged fit that moves the surface by less than 0.1 voxel RMS (6 µm) and
    can't tell a slow convergence from an oscillation.
 
 **Status (2026-12-07).** Items 3, 4 and 6 are done. The rest is replaced by
-the following changes:
+the following changes (the window and floor were changed again on
+2026-12-08, to 8 moves and a quarter voxel):
 
 - **Convergence by direction.** A vertex is still moving while its last 5
   moves (as the surface made them, not as the fits asked) share a sign and

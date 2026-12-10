@@ -2,9 +2,13 @@
 
 Implemented (2026-12-04) as the spectral profile model of the global 1D
 methods, `profile_model="spectral"` (`crates/cortical-bone-mapping/src/fit/spectral/`;
-docs: Method, "Spectral profile model"). As built:
-- the oscillation is an AR(2) with the blur folded in (no PSF lags in the
-  state) and AR(1) noise, so the Kalman state has three dimensions;
+docs: `docs/spectral.md`, and Method, "Spectral profile model"). As built
+(updated 2026-12-08):
+- the texture is an AR(2) with the blur folded in (no PSF lags in the
+  state), with real or complex poles (a slow wander or a resonance), and the
+  noise an AR(2) too, so the Kalman state has four dimensions;
+- optional cortical pores (`spectral_pores`): a hidden bone/pore chain in
+  the cortex, filtered by a first-order generalised pseudo-Bayesian filter;
 - the texture is estimated per scan or per node from the residuals of a
   step-model fit, and held during each solve; the spectral fit starts from
   that fit;

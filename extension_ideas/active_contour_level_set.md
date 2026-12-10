@@ -8,7 +8,8 @@ Refinement today is a fixed-point iteration: fit the profile model (or the
 volumetric model) at every node of a fixed surface, move each node by a
 fraction of its fitted edge offset $m - t/2$, remesh, and fit again. It
 converges in practice, but nothing guarantees that it descends a single
-objective, and its convergence test is a heuristic on the displacements.
+objective, and its convergence test is a heuristic on the displacements
+(since 2026-12-08, on the direction of each vertex's last 8 moves).
 
 The same problem can be posed as a level-set active contour: the periosteal
 surface $\Gamma$ is the zero level of $\varphi$, evolving as

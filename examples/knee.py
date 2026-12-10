@@ -13,7 +13,9 @@ Pipeline (the same start for every method):
 2. bones: ``cbm.separate_bones`` with a landmark in each bone, then
    ``cbm.grow_bones`` into connected voxels above the soft-tissue peak + 4 SD;
 3. start: ``cbm.bone_hulls`` with a 4 mm closing;
-4. ``cbm.refine_bones`` with each method; the bones share an estimated
+4. ``cbm.refine_bones`` with each method and the library's clinical-CT
+   knee presets (``cbm.Options.preset`` and ``cbm.RefineOptions.preset``,
+   ``"ct_knee"``); the bones share an estimated
    ``rho_c`` (and, for the volumetric model, the PSF), and every other bone
    is excluded while one is refined.
 
@@ -42,21 +44,18 @@ LANDMARKS = {  # a voxel inside each bone; image columns 0-255 are the right kne
     "left femur": (215, 250, 400), "left tibia": (92, 232, 408), "left patella": (235, 172, 421),
     "left fibula": (77, 308, 473),
 }
-BASE = dict(outside=4.0, inside=8.0, resolution=0.25, taubin_iterations=50, taubin_passband=0.1,
-            global_params=(), rho_c="estimate", init=(0.0, 2.0, 0.5, 0.0, 100.0),
-            lower=(-4.0, 0.05, 0.05, -300.0, -300.0), upper=(8.0, 8.0, 2.0, 400.0, 1200.0),
-            reg_sigma=3.0, reg_neighbours=500, progress_every=0)
+PRESET = "ct_knee"  # cbm.Options.preset and cbm.RefineOptions.preset
+BASE = dict(progress_every=0)  # beside the preset
 METHOD_OPTIONS = {
     "local": dict(method="local"),
-    "multigrid": dict(method="multigrid", multigrid_spacings=(16.0, 8.0, 4.0, 2.0)),
+    "multigrid": dict(method="multigrid"),
     "regularized": dict(method="regularized"),
     "spectral": dict(method="regularized", profile_model="spectral"),
-    "volumetric": dict(method="volumetric", vol_scanner_axis=0),
+    "volumetric": dict(method="volumetric"),
 }
 DEFAULT = "volumetric"  # the method whose refinement is animated
-REFINE = dict(refine_iterations=150)
 BLANK_MM = 10.0  # display only: soft tissue further than this outside the starts is blanked
-INPUTS = dict(landmarks=LANDMARKS, base=BASE, methods=METHOD_OPTIONS, refine=REFINE)
+INPUTS = dict(landmarks=LANDMARKS, preset=PRESET, base=BASE, methods=METHOD_OPTIONS)
 
 
 def read_dicom(folder):
@@ -109,8 +108,9 @@ def run_method(method, img, sp, labels, starts, names):
     t0 = time.perf_counter()
     # options as an Options object: explicit keyword arguments would override the
     # scanner parameters (rho_c, PSF) that refine_bones estimates once for all bones
-    options = cbm.Options(spacing=sp, **BASE, **METHOD_OPTIONS[method])
-    res = cbm.refine_bones(img, starts, sp, options=options, names=names, keep_history=keep, **REFINE)
+    options = cbm.Options.preset(PRESET, spacing=sp, **BASE, **METHOD_OPTIONS[method])
+    res = cbm.refine_bones(img, starts, sp, options=options, refine=cbm.RefineOptions.preset(PRESET), names=names,
+                           keep_history=keep)
     total = time.perf_counter() - t0
     out = {}
     for b, rr in res.items():

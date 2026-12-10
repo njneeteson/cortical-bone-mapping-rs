@@ -86,7 +86,7 @@ mod state;
 
 pub use crate::result::cortical_masks;
 pub use diagnosis::trusted_fits;
-pub use options::{FreezeOptions, IterationStats, RefineOptions, RefineResult};
+pub use options::{FreezeOptions, IterationStats, RefineOptions, RefineResult, AXIAL_ENDS};
 pub use scanner::ScannerState;
 
 use std::time::Instant;
@@ -160,7 +160,7 @@ pub fn refine_segmentation_excluding<T: Voxel, U: Voxel, V: Voxel, W: Voxel>(
         ));
     }
     // room around a bone the image is cropped close to (`padding`)
-    let pad = padding::Padding::of(&mask, 2 * options.surface.grid_step.max(1) + 2);
+    let pad = padding::Padding::of(&mask, 2 * options.surface.grid_step.max(1) + 2, &refine.cut_faces);
     if !pad.is_none() {
         log::debug!("padding faces the bone is not cut by: {pad:?} voxels (no data, excluded)");
         let dim = image.dim();
@@ -466,7 +466,12 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
         let floor = history::FLOOR * self.inp.options.geometry.min_spacing();
         let moving: Vec<bool> = self.state.moves.iter().map(|m| m.moving(floor)).collect();
         let radius = self.lim.region_radius;
-        let still = history::moving_in_regions(&self.mesh.vertices, &moving_fitted, &moving, radius);
+        // a region is judged over all its fitted vertices: held (frozen)
+        // ones have settled and count as not moving, so that a lone vertex
+        // among them is not a region on its own
+        let fitted: Vec<usize> = (0..nv).filter(|&v| step.fitted[v]).collect();
+        let moving_free: Vec<bool> = (0..nv).map(|v| moving[v] && !state.held[v]).collect();
+        let still = history::moving_in_regions(&self.mesh.vertices, &fitted, &moving_free, radius);
         if !still.is_empty() && log::log_enabled!(log::Level::Debug) {
             // where the surface still moves one way, and how far
             let g = &self.inp.options.geometry;
@@ -490,6 +495,19 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
                 .map(|&i| format!("{:.0?} {:.2}", idx[i], net[i]))
                 .collect();
             log::trace!("still moving farthest: {}", top.join("; "));
+            if log::log_enabled!(log::Level::Trace) {
+                // every vertex still moving: voxel index and its moves
+                // (voxels, inward positive, oldest first)
+                let sp = g.min_spacing();
+                for (i, &v) in still.iter().enumerate() {
+                    let w: Vec<String> = self.state.moves[v]
+                        .window()
+                        .iter()
+                        .map(|d| format!("{:.3}", d / sp))
+                        .collect();
+                    log::trace!("still moving vertex {:.1?}: moves {}", idx[i], w.join(" "));
+                }
+            }
             log::debug!(
                 "still moving: {} vertices, voxel index ranges {:.0?} {:.0?} {:.0?}; net move over the window                  {:.3}..{:.3} voxels ({out} outwards)",
                 still.len(),
@@ -536,7 +554,15 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
                     }
                 })
                 .collect();
-            let jumps = history::jumps(&self.mesh.vertices, &moving_fitted, &remaining, &s, radius, max_move);
+            let jumps = history::jumps(
+                &self.mesh.vertices,
+                &moving_fitted,
+                &moving,
+                &remaining,
+                &s,
+                radius,
+                max_move,
+            );
             for v in 0..nv {
                 if jumps[v] != 0.0 {
                     s[v] += jumps[v];
@@ -666,8 +692,11 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
         } else {
             p.since_best += 1;
         }
-        if refine.stall_iterations > 0 && !m.settled && p.since_best >= refine.stall_iterations {
-            let (held, window) = (&self.state.held, refine.stall_iterations);
+        // at least a window of moves: the count of vertices still moving one
+        // way cannot fall faster than the window turns over
+        let patience = refine.stall_iterations.max(history::WINDOW);
+        if refine.stall_iterations > 0 && !m.settled && p.since_best >= patience {
+            let (held, window) = (&self.state.held, patience);
             let message = stall_diagnosis(
                 &self.result,
                 trusted,

@@ -106,7 +106,10 @@ fn parse_profile(d: &Bound<'_, PyDict>) -> PyResult<cbm::ProfileModel> {
     };
     Ok(match req::<String>(d, "profile_model")?.as_str() {
         "step" => cbm::ProfileModel::Step,
-        "spectral" => cbm::ProfileModel::Spectral { texture },
+        "spectral" => cbm::ProfileModel::Spectral {
+            texture,
+            pores: req(d, "spectral_pores")?,
+        },
         other => return Err(PyValueError::new_err(format!("unknown profile_model {other:?}"))),
     })
 }
@@ -155,10 +158,11 @@ fn parse_method(d: &Bound<'_, PyDict>) -> PyResult<cbm::Method> {
         "regularized" => cbm::Method::Regularized {
             lambda: req(d, "reg_lambda")?,
             sigma: req(d, "reg_sigma")?,
-            neighbours: req(d, "reg_neighbours")?,
+            neighbours: opt(d, "reg_neighbours")?,
             cutoff: req(d, "reg_cutoff")?,
             init_from_local: req(d, "init_from_local")?,
             curvature: parse_curvature(d, "curvature", "curvature_weight")?,
+            absolute: req(d, "reg_absolute")?,
         },
         "volumetric" => cbm::Method::Volumetric(parse_volumetric(d)?),
         o => return Err(unknown("method", o)),
@@ -179,7 +183,7 @@ fn parse_volumetric(d: &Bound<'_, PyDict>) -> PyResult<cbm::VolumetricOptions> {
         sigma_z,
         lambda: req(d, "vol_lambda")?,
         sigma: req(d, "reg_sigma")?,
-        neighbours: req(d, "reg_neighbours")?,
+        neighbours: opt(d, "reg_neighbours")?,
         cutoff: req(d, "reg_cutoff")?,
         global_densities: req(d, "vol_global_densities")?,
         edge_lambda: req(d, "vol_edge_lambda")?,
@@ -274,5 +278,6 @@ pub(crate) fn parse_refine(refine: &Bound<'_, PyDict>) -> PyResult<cbm::RefineOp
         scanner_relaxation: req(refine, "scanner_relaxation")?,
         extrapolate: req(refine, "extrapolate")?,
         scanner_tolerance: req(refine, "scanner_tolerance")?,
+        cut_faces: req(refine, "cut_faces")?,
     })
 }

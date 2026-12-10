@@ -53,7 +53,9 @@ L = \frac{1}{2NM}\sum_{ij}\gamma_j(\hat f_{ij} - f_{ij})^2 + \frac{\lambda(\rho_
 $$
 
 - $\omega x_i = x_i - \sum_k g(d_{ik})x_k / \sum_k g(d_{ik})$ over the `reg_neighbours`
-  nearest nodes, with a Gaussian $g$ of standard deviation `reg_sigma`.
+  nearest nodes (or, with `reg_neighbours=None`, every node within
+  `reg_cutoff` $\times$ `reg_sigma`), with a Gaussian $g$ of standard
+  deviation `reg_sigma`.
 - $t_0$, $\sigma_0$, $\rho_{s0}$ come from the initial fit.
 - The penalty is weighted by the squared contrast of the cortex against soft
   tissue. Our 2025 paper weights it by $\rho_c^2$, which depends on where the
@@ -68,6 +70,42 @@ $$
   noise (`xtol`). They do not depend on the number of nodes, the length unit,
   or the units of the image values and their zero.
 - Results are bitwise identical across runs and thread counts.
+
+### Absolute smoothing
+
+$\omega m$ measures how the fit's offset from the input surface varies, not
+how the fitted surface does. In a refinement the input surface is the
+previous fit's, so a dent the data pull the surface into is free in the next
+fit, and the surface moves on, a fraction of the way each move, for as long
+as the data pull. On the HR-pQCT tibia, vertices at narrow notches in the
+periosteal surface crept inwards like this at a constant rate, and
+refinement never converged.
+
+`reg_absolute` $= \beta \in [0, 1]$ (ours; default 0, the paper's
+penalty; 0.3 in the HR-pQCT presets) smooths the fitted surface's height instead:
+
+$$
+\lVert\omega m\rVert^2 \rightarrow \lVert\omega (m + \beta h)\rVert^2,\qquad h_i = n_i\cdot(\omega V)_i
+$$
+
+- $V$ are the input surface's node positions and $n$ the inward sampling
+  normals, so $h_i$ is how far the input surface lies above the Gaussian mean
+  of its neighbours, and $m + h$ is, to first order, the fitted surface's
+  height above that mean surface.
+- On smoothly curved bone $h$ varies slowly and $\omega h \approx 0$: the
+  bone's shape costs nothing (smoothing the height $h$ itself would shrink a
+  convex bone, as Laplacian smoothing does). A dent or bump narrower than
+  `reg_sigma` has $\omega h \approx h$ and is resisted whichever fit made it.
+- $\omega h$ is fixed during a fit, so the penalty stays quadratic in $m$.
+- Any $\beta > 0$ gives a refinement a balance of data and smoothness to
+  settle on. On the HR-pQCT standard sites, $\beta = 1$ (with $\lambda$ and
+  `reg_sigma` of the paper) also flattened real bone shape a few millimetres
+  across. With 0.1 and 0.3 the periosteal surface looked right; 0.3
+  converged on every scan, 0.1 left the tibia stalled with a few vertices
+  still creeping. On the clinical knee CT, 0.3 with freezing off kept most
+  bones from converging within 60 moves, where the paper's penalty with
+  freezing converged on all of them; so 0.3 is in the HR-pQCT presets
+  only.
 
 ## Volumetric model
 
@@ -214,11 +252,26 @@ $$
   (the partial fits between full ones cover a biased few nodes, whose
   estimate drifts), and re-estimates them between passes; per-node textures,
   whose nodes change with the surface, are re-estimated with the held noise.
+- Cortical pores (`spectral_pores=True`; off by default): each cortical
+  sample is bone or pore, a hidden two-state Markov chain (pores a fraction
+  $\pi$ of the cortex, $L$ samples long on average). A pore lowers the
+  sample by $c(x)u$, $u$ uniform over $[0, \rho_c - \rho_s]$, with
+  $c(x) = \Phi\left(\frac{x - p}{w}\right) - \Phi\left(\frac{x - e}{w}\right)$
+  the cortex's indicator. The filter splits its belief between the two
+  states at every sample and merges them by their posterior probabilities
+  (first-order generalised pseudo-Bayesian; Ackerson & Fu 1970); the cost
+  is the mixture's negative log-likelihood, its derivatives by dual numbers
+  in all five parameters. $\pi$ is fitted by EM to the cortical residuals,
+  $L$ is the mean run of samples more likely pore than bone, and both are
+  re-estimated from the fit with pores until they settle (the step fit's
+  cortex ends at the first large pore, so its $\pi$ is too small).
 - `result.info["spectral"]` reports:
   - the noise's SD, lag-one correlation and correlation length;
   - the texture's period (resonances), regularity, correlation length, SD
     and cortical amplitude $\kappa$ (medians over the nodes with texture);
-  - the fraction of nodes with texture.
+  - the fraction of nodes with texture;
+  - the pores' fraction of the cortex, mean length and mean depth (0
+    without pores).
 
 ## Curvature penalty
 
@@ -259,17 +312,37 @@ $$
   (harmonic interpolation).
 - The surface is a level set on the image grid, remeshed every move, so it
   cannot fold.
-- Regions that have stopped moving are frozen; the scanner parameters
-  ($\rho_c$, PSF) are re-estimated between passes.
+- Regions that have stopped moving can be frozen (`freeze`, on by
+  default, off in the HR-pQCT presets: there frozen regions sat up to a
+  voxel from where a full fit put them). The scanner parameters ($\rho_c$,
+  PSF) are re-estimated between passes.
 - Converged: a full fit leaves no region (radius 5 voxels) mostly still
-  moving one way. A vertex is still moving when its last 5 moves share a
-  sign and add up to more than 0.05 voxel; moves that change sign are
-  scatter about its position. Steadily decaying moves $d_k = d_0 r^k$ are
-  extrapolated to their limit, $d_n r/(1-r)$ further (Aitken's $\Delta^2$).
+  moving one way; frozen vertices count as settled.
+  - A vertex is still moving when its last $W = 8$ moves share a sign and
+    add up to more than a quarter of a voxel. By chance the fits' scatter
+    keeps one sign over $W$ moves once in $2^{W-1} = 128$; with 5 moves (1
+    in 16) chance runs clustered into regions at every move on the HR-pQCT
+    tibia.
+  - Moves that change sign are scatter about its position.
+  - Moves that keep one sign but decay, $d_k = d_0 r^k$, have a limit
+    $d_n r/(1-r)$ further on, with $r$ the median ratio of consecutive moves;
+    the vertex has converged when that is under the floor. Where most of a
+    region's moving vertices decay steadily, they are moved to the limit
+    (Aitken's $\Delta^2$).
+- Stalled: for `stall_iterations` fits (at least $W$) neither the
+  displacement nor the number of vertices still moving reached a new low.
 - Where the image cuts the bone, the level set treats the cut face as open
   ($\partial\varphi/\partial n = 0$): the cut end follows the bone's
   surface next to it. Faces the bone is not cut by are padded with excluded
-  voxels.
+  voxels. Only the faces the scanning protocol may cut bone at can be cut
+  (`cut_faces`, by default the first and last slices); a side the field of
+  view clips the bone at is padded. A listed face is cut where the mask
+  meets it over at least half its
+  largest section within a few voxels of the face: a cut end continues past
+  the face (the sections next to it are as large), a bone that only grazes
+  the face meets it over a sliver that widens quickly inwards. The test is
+  local, so a femur's shaft cut by the image is a cut end even though its
+  section through the condyles is nearly four times as large.
 
 ## Starting segmentations
 
@@ -288,6 +361,7 @@ $$
 | stopping tests | SciPy's `ftol`, `gtol`, relative to the whole problem | per variable, in units of the noise |
 | local residual weights | $\gamma^2$ | $\gamma$, as the global methods |
 | $\omega$ neighbours | $k$ including the node | $k$ excluding it, with a distance cut-off |
+| smoothing of $m$ | the offset from the input surface | also the input surface's own narrow dents and bumps (`reg_absolute`; 0 by default, as Bonelab; 0.3 in the HR-pQCT presets) |
 | surface | PyVista contour + windowed-sinc smoothing | surface nets + Taubin λ\|μ |
 
 ## References
@@ -315,3 +389,8 @@ $$
   1931.
 - R. Dahlhaus, *Fitting time series models to nonstationary processes*,
   Ann. Stat. 25(1):1–37, 1997.
+- G. A. Ackerson, K. S. Fu, *On state estimation in switching
+  environments*, IEEE Trans. Autom. Control 15(1):10–17, 1970.
+- A. P. Dempster, N. M. Laird, D. B. Rubin, *Maximum likelihood from
+  incomplete data via the EM algorithm*, J. R. Stat. Soc. B 39(1):1–38,
+  1977.

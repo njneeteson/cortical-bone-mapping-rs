@@ -42,10 +42,11 @@ fn main() {
         method: Method::Regularized {
             lambda: 1.0,
             sigma: 1.0,
-            neighbours: 100,
+            neighbours: Some(100),
             cutoff: 3.0,
             init_from_local: false,
             curvature: None,
+            absolute: 0.0,
         },
         ..Default::default()
     };

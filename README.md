@@ -22,7 +22,7 @@ tissue, cortex, trabecular bone). This package implements
 * a **volumetric model** that fits every voxel of a band around the surface
   with one PSF for the scan, a **spectral profile model** that fits the
   trabecular texture and the scanner's correlated noise as the profile's
-  covariance (for the global 1D fits), a **curvature penalty** on the fitted
+  covariance (for the multigrid and regularised fits), a **curvature penalty** on the fitted
   surfaces, and **segmentation refinement**, which moves a rough
   segmentation onto the fitted periosteum (extensions).
 
@@ -39,8 +39,9 @@ import cortical_bone_mapping_rs as cbm
 
 # from the image alone: a convex-hull start, refined
 start = cbm.hull_segmentation(image)
-options = cbm.Options.preset("radius_tibia", rho_c="estimate")
-rr = cbm.refine_segmentation(image, start, options=options, method="volumetric")
+options = cbm.Options.preset("radius_tibia")                # HR-pQCT radius or tibia
+refine = cbm.RefineOptions.preset("radius_tibia")
+rr = cbm.refine_segmentation(image, start, options=options, refine=refine, method="volumetric")
 rr.periosteal_mask, rr.endosteal_mask, rr.cortical_mask
 rr.result.thickness                       # mm, per surface node
 
@@ -58,20 +59,26 @@ bones, and the Rust API.
 From the [examples](docs/examples.md) and [benchmarks](docs/benchmarks.md):
 
 * On phantoms of the distal radius and tibia at HR-pQCT resolution, every
-  method refines an automatic start. The spectral profile model has the
-  lowest thickness error (14–31 µm), then the volumetric model (27–35 µm),
+  method refines an automatic start. The spectral profile model (14–31 µm)
+  and the volumetric model (25–29 µm) have the lowest thickness errors,
   about 6 times less than the local fit.
 * On a clinical CT of both knees, the regularised, spectral and volumetric
   fits refine all eight bones to convergence; the local fit converges on
   none.
-* On an HR-pQCT proximal tibia, the spectral model fits a thin subchondral
-  plate where the step model takes the dense trabecular bone under it as
-  cortex (2.2 mm): cortex Dice against the provided masks 0.36 → 0.55,
-  trabecular 0.90 → 0.98. Under the plateau the provided cortex itself
-  includes much of that dense bone ([details](docs/spectral.md)).
+* On an HR-pQCT proximal tibia (the whole periarticular surface),
+  refinement does not yet converge: in 60 moves the surface keeps creeping
+  under the articular surface, the step model takes the dense trabecular
+  bone under the plate as cortex (2.3 mm), and the spectral model thins the
+  plate to a line. This is a known limitation, still open
+  ([details](docs/examples.md#hr-pqct-proximal-tibia)).
+* On HR-pQCT scans of the ultradistal radius and tibia, refinement of a
+  thresholded start converges in 19–36 moves (2–7 min) with either profile
+  model. The periosteal surface lies within 0.03–0.07 mm on average of the
+  standard analysis' masks (bone Dice 0.996–0.998, cortex 0.93–0.96), and
+  the refined cortex is 0.06–0.27 mm thinner.
 * Against the original Python implementation (Bonelab) on the same
-  profiles: 170–496 times faster for the local fit, 7–36 times for
-  multigrid, 3–8 times for the regularised fit, with lower error for every
+  profiles: 212–462 times faster for the local fit, 8–30 times for
+  multigrid, 4–9 times for the regularised fit, with lower error for every
   global method. At 134 000 nodes the 1D methods take 2–12 s (33 s
   for the spectral model with a texture per node) and 0.1–0.8 GB.
 
@@ -96,10 +103,10 @@ From the [examples](docs/examples.md) and [benchmarks](docs/benchmarks.md):
 cargo test --workspace && cargo clippy --all-targets -- -D warnings
 cd python && maturin develop --release && pytest tests
 nox -s docs                                    # the documentation site, docs/_build/html
-cd examples && python phantoms.py          # phantom results and figures
-python knee.py DICOM_DIR                       # clinical CT (the image is not public)
-python benchmarks.py BONELAB_DIR               # benchmarks
 ```
+
+The example and benchmark scripts are in `examples/`; how to run each is in
+[the examples' Reproducing section](docs/examples.md#reproducing).
 
 ## License
 

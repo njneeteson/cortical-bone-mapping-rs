@@ -556,16 +556,69 @@ fn fit_spectral(
         held: start.held,
         warm: true,
     };
-    let model = spectral_model(data, nodes, &from_step, constraints.spectral, timings);
-    info.spectral = Some(model.info(data.x.get(1).map_or(1.0, |b| b - data.x[0])));
-    let sm_data = Data {
-        spectral: Some(&model),
-        ..*data
+    let fresh = !constraints.spectral.is_some_and(|h| h.textures.len() == 1);
+    let mut model = spectral_model(data, nodes, &from_step, constraints.spectral, timings);
+    let step = data.x.get(1).map_or(1.0, |b| b - data.x[0]);
+    let fit = |model: &spectral::SpectralModel, start: &Start, info: &mut FitInfo, timings: &mut Vec<(String, f64)>| {
+        let sm_data = Data {
+            spectral: Some(model),
+            ..*data
+        };
+        fit_with(&sm_data, nodes, start, constraints, info, timings)
     };
-    let params = fit_with(&sm_data, nodes, &from_step, constraints, info, timings);
+    let mut params = fit(&model, &from_step, info, timings);
+    // cortical pores: estimated from the step fit's cortex, which ends at
+    // the first large pore, so too few; re-estimated from each fit with
+    // pores until they settle (a freshly estimated model only)
+    if fresh && model.pores.is_some() {
+        for round in 1..=PORE_ROUNDS {
+            let fits = spectral::Fits {
+                profiles: data.profiles,
+                x: data.x,
+                w: data.weights,
+                starts: &params,
+                rho_c: data.rho_c,
+            };
+            let new = spectral::estimate_pores(&fits);
+            let rel = |a: f64, b: f64| (a - b).abs() / a.abs().max(b.abs()).max(f64::MIN_POSITIVE);
+            let changed = match (model.pores, new) {
+                (Some(a), Some(b)) => {
+                    rel(a.fraction, b.fraction) > PORE_TOLERANCE || rel(a.length, b.length) > PORE_TOLERANCE
+                }
+                (None, None) => false,
+                _ => true,
+            };
+            log::debug!(
+                "spectral model, pore round {round}: {:.4} of the cortex, length {:.4}{}",
+                new.map_or(0.0, |p| p.fraction),
+                new.map_or(0.0, |p| p.length * step),
+                if changed { "" } else { " (settled)" }
+            );
+            if !changed {
+                break;
+            }
+            model.pores = new;
+            let warm = Start {
+                nodes: params.clone(),
+                ..from_step
+            };
+            let st = crate::stage!("spectral fit, pores re-estimated");
+            params = fit(&model, &warm, info, timings);
+            timings.push((format!("spectral fit, pore round {round}"), st.end()));
+            if model.pores.is_none() {
+                break;
+            }
+        }
+    }
+    info.spectral = Some(model.info(step));
     info.spectral_model = Some(model);
     params
 }
+
+/// Most re-estimates of the cortical pores within a fit, and the relative
+/// change in their fraction and length below which they have settled.
+const PORE_ROUNDS: usize = 5;
+const PORE_TOLERANCE: f64 = 0.05;
 
 /// The spectral model of a global method's data term, estimated from the
 /// residuals of `start` (the step model's fit): per scan, or per node pooled
@@ -583,9 +636,9 @@ fn spectral_model(
         log::debug!("spectral model held");
         return h.clone();
     }
-    let texture = match o.model.profile {
-        ProfileModel::Spectral { texture } => texture,
-        ProfileModel::Step => TextureScope::Scan,
+    let (texture, pores) = match o.model.profile {
+        ProfileModel::Spectral { texture, pores } => (texture, pores),
+        ProfileModel::Step => (TextureScope::Scan, false),
     };
     let st = crate::stage!("spectral model");
     let near;
@@ -616,7 +669,7 @@ fn spectral_model(
         starts: &start.nodes,
         rho_c: data.rho_c,
     };
-    let model = spectral::estimate(&fits, pool, gate, held.map(|h| h.noise));
+    let model = spectral::estimate(&fits, pool, gate, held.map(|h| h.noise), pores);
     timings.push(("spectral model".to_string(), st.end()));
     model
 }

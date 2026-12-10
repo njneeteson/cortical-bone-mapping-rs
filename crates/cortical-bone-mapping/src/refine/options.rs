@@ -37,9 +37,11 @@ pub struct RefineOptions {
     /// edges by less than this × the last displacement (0 = always solve
     /// fully).
     pub edge_ratio: f64,
-    /// Stop as stalled when, for this many fits, the displacement has not
-    /// fallen below 95% of its best, the number of vertices still moving one
-    /// way has not reached a new low, and no further region has frozen.
+    /// Stop as stalled when, for this many fits (at least the convergence
+    /// test's window of moves, `history::WINDOW`, 8;
+    /// 0 never stalls), the displacement has not fallen below 95% of its
+    /// best, the number of vertices still moving one way has not reached a
+    /// new low, and no further region has frozen.
     pub stall_iterations: usize,
     /// The size of a region (`None` = 5 voxels): refinement has converged
     /// when no region of this radius is mostly still moving one way, and an
@@ -50,10 +52,10 @@ pub struct RefineOptions {
     pub region_radius: Option<f64>,
     /// Carry the surface as a level set and extract a new mesh every
     /// iteration (remeshing) instead of moving the same vertices (default:
-    /// on, as on the clinical knee CT).
+    /// on).
     pub level_set: bool,
     /// Regional convergence: freeze regions that have stopped moving
-    /// (default: on).
+    /// (default: on; off in the HR-pQCT presets, [`RefineOptions::preset`]).
     pub freeze: Option<FreezeOptions>,
     /// The scanner parameters (blur, `ρc`) are held through a refinement
     /// pass and then re-fitted on the refined surface; at most this many
@@ -70,12 +72,22 @@ pub struct RefineOptions {
     /// heading (Aitken's Δ²; the `history` module), instead of taking every
     /// move.
     pub extrapolate: bool,
+    /// The faces of the image that may cut the bone, per array axis (first
+    /// face, last face); default: the two ends of axis 0, the first and last
+    /// slices, where scans cut bone off. A listed face is a cut end only where
+    /// the bone crosses it (module `padding`); every other face is padded with
+    /// voxels that hold no data, so a bone the field of view clips at the
+    /// side, or that only comes near a face, is not opened there.
+    pub cut_faces: [[bool; 2]; 3],
 }
+
+/// The default of [`RefineOptions::cut_faces`]: the first and last slices.
+pub const AXIAL_ENDS: [[bool; 2]; 3] = [[true, true], [false, false], [false, false]];
 
 impl Default for RefineOptions {
     fn default() -> Self {
         RefineOptions {
-            max_iterations: 20,
+            max_iterations: 60,
             relaxation: 0.5,
             tolerance: None,
             smoothing_iterations: 2,
@@ -85,7 +97,7 @@ impl Default for RefineOptions {
             verbose: true,
             label: String::new(),
             edge_ratio: 0.1,
-            stall_iterations: 5,
+            stall_iterations: 8,
             region_radius: None,
             level_set: true,
             freeze: Some(FreezeOptions::default()),
@@ -93,6 +105,26 @@ impl Default for RefineOptions {
             scanner_relaxation: 0.5,
             scanner_tolerance: 0.01,
             extrapolate: true,
+            cut_faces: AXIAL_ENDS,
+        }
+    }
+}
+
+impl RefineOptions {
+    /// The refinement settings for `preset`, to go with
+    /// [`Options::preset`](crate::Options::preset): the defaults, except
+    /// on HR-pQCT, where freezing is off (frozen regions sat up to a voxel
+    /// from where the verifying full fit put them, which set them moving
+    /// again, and refitting every node cost no more time).
+    pub fn preset(preset: crate::options::Preset) -> RefineOptions {
+        use crate::options::Preset;
+        let freeze = match preset {
+            Preset::RadiusTibia | Preset::Knee => None,
+            Preset::CtKnee => Some(FreezeOptions::default()),
+        };
+        RefineOptions {
+            freeze,
+            ..Default::default()
         }
     }
 }

@@ -7,8 +7,9 @@ the surface stops moving. The endosteum comes from the fitted thickness.
 
 ```python
 start = cbm.hull_segmentation(image)                     # threshold 320 + per-slice convex hull
-options = cbm.Options.preset("radius_tibia", rho_c="estimate")
-rr = cbm.refine_segmentation(image, start, options=options, method="volumetric")
+options = cbm.Options.preset("radius_tibia")
+refine = cbm.RefineOptions.preset("radius_tibia")
+rr = cbm.refine_segmentation(image, start, options=options, refine=refine, method="volumetric")
 ```
 
 ## Starting segmentations
@@ -42,40 +43,49 @@ periosteal, cortical and trabecular masks.
 [examples](../examples.md):
 
 - on the HR-pQCT phantoms every method converges from a convex hull, and the
-  volumetric model is the most accurate (thickness RMSE 26–34 µm);
-- on the clinical knee CT only the regularised and volumetric fits converge
-  on every bone; use one of them.
+  spectral and volumetric models are the most accurate (thickness RMSE
+  14–31 and 25–29 µm);
+- on the clinical knee CT the regularised, spectral and volumetric fits
+  converge on every bone; use one of them.
 
-The regularised fit is the cheaper of the two:
+The regularised fit is the cheapest of the three:
 
 ```python
-rr = cbm.refine_segmentation(image, start, options=options, method="regularized")
+rr = cbm.refine_segmentation(image, start, options=options, refine=refine, method="regularized")
 ```
 
-Accuracy on real HR-pQCT scans is still to be measured.
+On HR-pQCT scans of the distal radius and tibia, refinement with the
+regularised fit converges in 22–27 moves and agrees with the standard
+analysis' masks to within 0.03–0.07 mm on average at the periosteal
+surface ([examples](../examples.md#hr-pqct-radius-and-tibia)). Accuracy
+against expert-corrected masks is still to be measured.
 
 ## Refinement options
 
 Refinement options go in a {class}`~cortical_bone_mapping_rs.RefineOptions`
-or as keywords:
+or as keywords. {meth}`RefineOptions.preset <cortical_bone_mapping_rs.RefineOptions.preset>`
+gives the settings for a site and scanner
+([presets](scanners.md#presets)), and keywords override them:
 
 ```python
-refine = cbm.RefineOptions(refine_iterations=50, relaxation=0.5)
+refine = cbm.RefineOptions.preset("knee", refine_iterations=100)
 rr = cbm.refine_segmentation(image, start, options=options, refine=refine)
 ```
 
 | option | default | |
 |---|---|---|
-| `refine_iterations` | 20 | maximum number of moves |
+| `refine_iterations` | 60 | maximum number of moves (real scans converge in about 10–35) |
 | `relaxation` | 0.5 | fraction of the fitted displacement applied per move |
 | `extrapolate` | on | jump steadily decaying moves to where they lead |
 | `level_set` | on | carry the surface as a level set and remesh every move, so it cannot fold |
-| `freeze` | on | stop refitting regions that have converged |
+| `freeze` | on (off in the HR-pQCT presets) | stop refitting regions that have converged |
+| `cut_faces` | the first and last slices | the image faces that may cut the bone ([Cut ends](#cut-ends)) |
 | `keep_history` | off | keep every intermediate surface (`rr.surfaces`) |
 | `verbose` | on | one line per move on stderr |
 
-Level-set remeshing and freezing are on by default because they made
-refinement converge on the clinical knee CT.
+Level-set remeshing is on by default: it made refinement converge on the
+clinical knee CT. Freezing is on by default and off in the HR-pQCT presets
+(below).
 
 The scanner's parameters (an estimated $\rho_c$, the volumetric PSF) are held
 fixed during a pass and re-estimated on the refined surface between passes
@@ -91,19 +101,64 @@ rr.history            # one dict per fit: displacement, thickness, vertices stil
 ```
 
 Refinement judges convergence by the direction of the moves, not their
-size. A vertex whose last five moves all point the same way is still moving,
-however slowly, because a slow drift is not convergence. A vertex whose moves
-change sign is settling about its position. Refinement has converged when a
-full fit leaves no region (5 voxels across, `region_radius`) mostly still
-moving. Where the moves shrink steadily, refinement jumps to where they lead
-(Aitken extrapolation) instead of taking dozens of ever smaller moves; turn
-this off with `extrapolate=False`. If it hits `refine_iterations` first, the
-masks are still the last surface; check `rr.message`.
+size:
 
-Where the image cuts the bone (the first and last slices of a scan), the
-cut end follows the bone's surface next to it. Images cropped close to the
-bone in the other directions are padded internally, so the surface can lie
-against the image's edge.
+- A vertex whose last eight moves all point the same way, and add up to
+  more than a quarter of a voxel, is still moving: a slow drift is not
+  convergence.
+- A vertex whose moves change sign is settling about its position (the
+  fits' scatter).
+- A vertex whose moves keep their sign but shrink steadily has converged
+  once the rest of its way, extrapolated, is under a quarter of a voxel.
+
+Refinement has converged when a full fit leaves no region (5 voxels across,
+`region_radius`) mostly still moving; vertices in frozen regions count as
+settled. Where the moves of a whole region shrink steadily, refinement jumps
+to where they lead (Aitken extrapolation) instead of taking dozens of ever
+smaller moves; turn this off with `extrapolate=False`. It stops as stalled
+when, for `stall_iterations` fits (at least eight), nothing improves. If it
+hits `refine_iterations` first, the masks are still the last surface; check
+`rr.message`.
+
+### Two settings for convergence on HR-pQCT
+
+The HR-pQCT presets change two settings, without which refinement on the
+standard sites stalled:
+
+- `reg_absolute=0.3` (regularised method): the paper's smoothing (0)
+  penalises how the fit's offset from the current surface varies, so a
+  narrow notch the data pull the surface into is free in the next move, and
+  the surface keeps creeping into it. Absolute smoothing also penalises the
+  current surface's own dents and bumps narrower than `reg_sigma`, which
+  gives refinement something to settle on
+  ([Method: absolute smoothing](../method.md#absolute-smoothing)).
+- `freeze=False`: on the HR-pQCT tibia, frozen regions sat up to a voxel
+  from where the verifying full fit put them, which set a thousand vertices
+  moving again after every full fit. Without freezing every move refits
+  every node, which there cost no more time.
+
+They are not the plain defaults because on the clinical knee CT they kept
+most bones from converging within 60 moves, where the paper's smoothing
+with freezing converged on every bone.
+
+### Cut ends
+
+Where the image cuts the bone, the cut end follows the bone's surface next
+to it. Which faces of the image may cut bone depends on the scanning
+protocol, and is set with `cut_faces`, per array axis (first face, last
+face). The default is the first and last slices:
+
+```python
+refine = cbm.RefineOptions(cut_faces=((True, True), (False, False), (False, False)))
+```
+
+A listed face counts as cut only where the bone crosses it, meeting it over
+about as large a section as just inside it; one the bone only grazes is
+padded. Every other face is padded internally, so the surface can lie
+against the image's edge without opening there. That includes a side where
+the field of view clips the bone: at the standard sites the tibia often
+runs into the side of the image, and opening it there let the surface creep
+up to 4 mm into the bone.
 
 ## Excluding other structures
 
@@ -134,5 +189,5 @@ ITK-SNAP, MITK or 3D Slicer and refine again from it:
 
 The library takes and returns arrays; reading and writing files is up to
 you. The [examples](../examples.md#correcting-a-segmentation) show the whole
-loop on the clinical knee: a 1.9 cm³ correction refined in under two
+loop on the clinical knee: a 1.9 cm³ correction refined in under three
 minutes, with the rest of the surface unchanged.

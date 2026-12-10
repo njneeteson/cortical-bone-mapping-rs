@@ -43,6 +43,8 @@ reference](method.md#spectral-profile-model) has the condensed version, and
   density under the plateau, an oscillation with a period of about 1.2 mm
   along the wall (section 6). The model fits unsmoothed profiles, and
   refinement holds the noise and texture through a pass (section 7).
+- Optionally, the cortex's pores: each cortical sample is bone or pore, a
+  hidden two-state chain (section 8).
 
 ## 1. The problem
 
@@ -85,7 +87,7 @@ trabecular bone as dense as the plate, about 750 mg HA/cm³ for another
 1.5 mm. To a three-level step with one cortical density that is cortex: the
 step fit's cortex is 2.13 mm. The spectral model's is 2.17 mm. On this
 profile the noise and texture do not help, because nothing in a single
-profile tells dense subchondral bone from the plate (sections 4 and 9). What
+profile tells dense subchondral bone from the plate (sections 4 and 10). What
 the spectral model changes is how the fluctuations around the step are
 weighed.
 
@@ -238,7 +240,7 @@ endosteal edge, with transitions as smooth as the image's. $\kappa \in [0, 1]$
 is the cortex's texture amplitude relative to the trabeculae's: cortical
 pores make the cortex fluctuate too. Without it, a porous cortex costs
 little to call trabecular, and the fit thins it (we saw this on the
-phantoms, section 8).
+phantoms, section 9).
 
 ![The parts of the model](../examples/images/spectral_model.png)
 
@@ -301,7 +303,7 @@ provided; wall 0.32 and 0.28 mm against 0.42 mm. A fifth of the plateau's
 provided "cortex" is 3–4 mm thick, and both models find such thicknesses
 too. A single profile says little about which edge is right; the
 regularisation of the global methods adds the neighbours' evidence
-(sections 7 and 8).
+(sections 7 and 9).
 
 ## 5. Evaluating the cost: the Kalman filter
 
@@ -482,7 +484,7 @@ kernel's high frequencies carry little of the cost. The texture plus noise
 follows the trabecular autocovariance on the wall (SD 162) and over the
 first 0.5 mm on the plateau (SD 244). Beyond that the plateau's measured
 autocovariance keeps a slow tail, 10–15% of its variance out to 1.8 mm,
-which this single AR(2) does not follow (section 9).
+which this single AR(2) does not follow (section 10).
 
 **When the texture is off.** A texture is accepted only if it is something
 trabecular bone could produce. Each rule below came from a failure on real
@@ -517,7 +519,7 @@ period in segments of about 1.2 mm), and an estimate pooled over many
 segments does not need each segment to hold whole periods.
 
 With the texture off, the model is still not the step model: its noise is
-correlated, which on HR-pQCT already matters a lot (section 8).
+correlated, which on HR-pQCT already matters a lot (section 9).
 
 ## 7. Fitting with regularisation
 
@@ -565,7 +567,106 @@ node (whose nodes change with the surface) the noise is held and the
 textures are re-estimated with it. A warm-started fit (refinement's) needs
 no step pre-fit.
 
-## 8. What it changes
+## 8. Cortical pores (optional)
+
+A porous cortex is solid bone with holes in it: Haversian canals and, at
+the radius and tibia, larger resorption spaces, more of them towards the
+endosteal surface. Along a profile a pore is a run of samples that drops
+towards the soft tissue's density and comes back: one-sided (never
+brighter than bone), deep, and several samples long. The texture's
+amplitude in the cortex, $\kappa$, describes the cortex's fluctuation as a
+Gaussian, symmetric about the cortical density, so a deep pore is a
+surprise in the cortex and costs far less as trabecular bone. The fit then
+ends the cortex at the first large pore.
+
+With `spectral_pores=True` each sample of the cortex is either bone or pore:
+
+```mermaid
+flowchart LR
+    B["bone<br/>y = mean + texture + noise"] -->|"enter: π / ((1 − π) L)"| P["pore<br/>y lowered by c(x)·u, u ~ uniform(0, ρc − ρs)"]
+    P -->|"leave: 1/L"| B
+    B -->|"stay"| B
+    P -->|"stay"| P
+```
+
+- The state is a hidden Markov chain along the profile: pores make up a
+  fraction $\pi$ of the cortex and are $L$ samples long on average.
+- A pore lowers the sample by $c(x) u$, with the depth $u$ uniform between
+  0 and the contrast $\rho_c - \rho_s$: a pore filled with soft tissue,
+  partly or wholly inside the voxel (partial volume). The filter uses its
+  mean $\delta = (\rho_c - \rho_s)/2$ and variance $\tau^2 = (\rho_c - \rho_s)^2/12$.
+- $c(x) = \Phi\left(\frac{x - p}{w}\right) - \Phi\left(\frac{x - e}{w}\right)$
+  is the cortex's indicator, blurred like the gate. Outside the cortex both
+  states predict the same, and the chain has no effect.
+
+**The filter.** With a hidden switch the profile is no longer Gaussian, but
+a mixture of Gaussians over every sequence of states, too many to sum. The
+filter keeps one Gaussian belief and, at each sample, splits it in two (the
+first-order generalised pseudo-Bayesian filter; Ackerson & Fu 1970):
+
+1. predict the state as before, and the chain's prior probability of a pore
+   $\alpha_j$ from the previous sample's posterior;
+2. the bone state's innovation $(v_j, S_j)$ as before; the pore state's
+   $(v_j + c_j\delta, S_j + c_j^2\tau^2)$;
+3. the cost is the negative log of their mixture,
+   $-\log\left[(1 - \alpha_j) N(v_j; S_j) + \alpha_j N(v_j + c_j\delta; S_j + c_j^2\tau^2)\right]$
+   (zero-based by the noise alone, as before);
+4. each state updates the belief, and the two are merged by their posterior
+   probabilities (means and covariances matched).
+
+The mixture is not linear in the mean, so all derivatives are carried
+through the filter by dual numbers in all five parameters. The curvature
+block is the Gauss–Newton block of the two states weighted by their
+posterior probabilities, that of the expectation–maximisation (EM)
+algorithm's surrogate, positive semi-definite as before. With $\pi = 0$ the
+filter is the Gaussian one exactly (tested).
+
+**Estimation.** Per scan, with the noise and the texture:
+
+1. the cortical segments' residuals (not mean-removed: $\rho_c$ is the
+   cortex's median, close to its bone) are fitted by EM as a mixture of bone,
+   $N(0, v)$, and pore, $N(-\delta, v + \tau^2)$, for the fraction $\pi$
+   and the bone's variance $v$;
+2. $L$ is the mean length of the runs of samples more likely pore than bone
+   (the maximum-likelihood mean of a geometric run length). Averaging the
+   posterior probabilities instead counts every slight dip as a pore one
+   sample long; real pores of 5–10 samples then become improbable, and on
+   the tibia this made the pores cost more, not less;
+3. the cortical segment is that of the previous fit, which, fitted without
+   pores, ends at the first large pore: the porous inner cortex is missing
+   from it, and $\pi$ comes out too small. So the fit alternates: estimate
+   the pores, fit, estimate them again from the new fit's cortex, until
+   $\pi$ and $L$ change by under 5% (at most 5 rounds; on the scans below,
+   2);
+4. pores are off below 0.5% of the cortex, and $\pi$ is at most a half.
+
+$\kappa$ is still fitted to all the cortex's samples. Fitted to the samples
+more likely bone, it fell (0.56 to 0.45 on the tibia below), and the porous
+inner cortex then cost more as cortex than without pores.
+
+**On synthetic profiles** drawn from the model (a 1.6 mm cortex, pores 15%
+of it, 4 samples long), the mean gradient at the true parameters is about
+zero with pores modelled (a thickness bias under 1 µm), and many times
+larger without: the Gaussian model takes the pores for a thinner cortex.
+The estimate recovers $\pi$ to within 0.05 and $L$ to within a third.
+
+**On the HR-pQCT radius and tibia** ([examples](examples.md#hr-pqct-radius-and-tibia)),
+the pores come out at 2% (radius) and 8–9% (tibia) of the cortex, 0.16 and
+0.22 mm long; in the provided cortices, 8% and 10% of the voxels are
+darker than halfway from the cortex to soft tissue. The refined masks hardly
+change: the cortex Dice is within 0.004 of the spectral model's without
+pores, Ct.Th within 0.02 mm, and the large pores inside the provided cortex
+are labelled cortex as often (98–99% of their voxels on the tibia). Where
+the pores would matter most, the porous inner cortex next to the
+trabecular region, a pore cannot be told from the marrow between trabeculae
+in a single profile, with or without pores in the model; the
+regularisation decides there.
+
+The option is off by default. It is meant for a porous cortex at high
+resolution; at clinical resolution the pores are not resolved, and on the
+knee we do not use it.
+
+## 9. What it changes
 
 On the [HR-pQCT proximal tibia](examples.md#hr-pqct-proximal-tibia),
 refinement of the whole periarticular surface from our own segmentation,
@@ -573,39 +674,41 @@ compared with the provided masks in the analysis regions:
 
 | | regularised, step | regularised, spectral |
 |---|---:|---:|
-| bone Dice | 0.981 | **0.993** |
-| trabecular Dice | 0.898 | **0.977** |
-| cortex Dice | 0.360 | **0.553** |
-| Ct.Th (provided 0.80 mm) | 2.21 mm | 0.38 mm |
-| run time (15 moves) | 15 min | 18 min |
+| bone Dice | 0.974 | 0.970 |
+| trabecular Dice | 0.877 | **0.935** |
+| cortex Dice | **0.320** | 0.109 |
+| Ct.Th (provided 0.80 mm) | 2.31 mm | 0.17 mm |
+| run time (60 moves, not converged) | 52 min | 71 min |
 
 The texture is on (per scan: SD 174, period 1.1 mm), and the noise
 kernel-shaped (lag-one correlation 0.81, length 0.17 mm). The step
-model takes the dense subchondral bone as cortex; the spectral model fits a
-thin plate along the bright subchondral line. Most of the disagreement left
-is where the provided cortex reaches 1–3 mm into that dense bone, or holds
-islands of it detached from the plate, and there the refined masks look
-closer to the image than the provided ones (the examples' section figures).
-The provided masks are a reference, not ground truth, under articular
-surfaces, so the Dice measures agreement, not accuracy. Refinement also
-converges much faster with the spectral model: its masks change by under
-0.01 voxel a move after 15 moves, against 0.04 for the step model.
+model takes the dense subchondral bone as cortex. The spectral model
+first fits a thin plate along the bright subchondral line (after 15 moves:
+bone Dice 0.993, cortex Dice 0.553, Ct.Th 0.38 mm), but neither
+refinement converges there, and with more moves the spectral plate thins
+to a line one or two voxels thick. This is a known limitation, still open:
+refinement creeps where the profiles barely fix the edge
+([the example](examples.md#hr-pqct-proximal-tibia)). Much of the
+disagreement is where the provided cortex reaches 1–3 mm into the dense
+subchondral bone, or holds islands of it detached from the plate; the
+provided masks are a reference, not ground truth, under articular
+surfaces, so the Dice measures agreement, not accuracy.
 
 On the [phantoms](examples.md#phantoms), whose trabeculae are regular enough
 to be a resonance, refinement from a hull, thickness RMSE against the truth:
 
 | site | regularised, step | regularised, spectral | volumetric |
 |---|---:|---:|---:|
-| distal radius (texture: period 1.01 mm, $r$ 0.78, $\kappa$ 0.40) | 69 µm | **14 µm** | 27 µm |
-| distal tibia (period 0.82 mm, $r$ 0.85, $\kappa$ 0.43) | 102 µm | **31 µm** | 35 µm |
-| proximal femur (clinical resolution: texture off) | 167 µm | 192 µm | **138 µm** |
-| run time, radius / tibia | 18 / 69 s | 30 / 69 s | 61 / 248 s |
+| distal radius (texture: period 1.01 mm, $r$ 0.78, $\kappa$ 0.40) | 69 µm | **14 µm** | 25 µm |
+| distal tibia (period 0.82 mm, $r$ 0.85, $\kappa$ 0.43) | 102 µm | 31 µm | **29 µm** |
+| proximal femur (clinical resolution: texture off) | 168 µm | 192 µm | **139 µm** |
+| run time, radius / tibia | 21 / 53 s | 31 / 70 s | 86 / 262 s |
 
 The phantoms show what the texture can do when it is found: a fifth to a
-third of the step model's error, better than the volumetric model at a
-quarter of its time or less. Their texture is more regular than the scan's
-(figure 3), so this is an upper bound on what to expect from it on real
-bone. At clinical resolution there is no texture to use, and the spectral
+third of the step model's error, as good as the volumetric model (better
+on the radius, 2 µm worse on the tibia) at a quarter of its time or less.
+Their texture is more regular than the scan's (figure 3), so this is an
+upper bound on what to expect from it on real bone. At clinical resolution there is no texture to use, and the spectral
 model loses slightly by dropping the step model's near-surface weights.
 
 **Cost.** The filter's state has four numbers, so a profile's evaluation is
@@ -614,7 +717,7 @@ a few small matrix products per sample, still linear in its length. On the
 spectral fit takes about twice the time of the step model, at the same
 memory: the smoothing operator dominates both.
 
-## 9. Limitations and next steps
+## 10. Limitations and next steps
 
 **The noise.** An AR(2) follows the reconstruction kernel's correlation over
 the lags that carry the cost (figure 8), but not its spectrum above about
@@ -641,16 +744,20 @@ profile, with either model, unbiased). There the regularisation carries the
 edge, and on TR_1 a patch of the tibia's side crept outward by about
 0.2 voxel a move into soft tissue, which kept refinement from converging.
 That is refinement's numerics (how far a fit moves the surface for a given
-change in the data), not the profile model's.
+change in the data), not the profile model's. At the radius and tibia the
+same kind of creep stopped with absolute smoothing (`reg_absolute`) and
+without freezing, and every refinement converged; TR_1 has not been run
+with them yet.
 
 **Next**, in order:
 
-1. refinement's convergence where the profiles barely fix the edge (the
-   penalties anchored to the current surface);
-2. a texture of a resonance plus a slow component;
-3. the noise's high frequencies (ARMA or the measured kernel);
-4. evaluation that does not lean on the provided masks under articular
-   surfaces: precision over repeated scans, and a standard site.
+1. evaluation that does not lean on the provided masks under articular
+   surfaces: accuracy against expert-corrected masks and precision over
+   repeated scans (the standard sites are compared with their provided
+   masks in the [examples](examples.md#hr-pqct-radius-and-tibia));
+2. TR_1 refined with absolute smoothing and without freezing;
+3. a texture of a resonance plus a slow component;
+4. the noise's high frequencies (ARMA or the measured kernel).
 
 **Clinical CT.** Without resolved trabeculae the texture is mostly off (on
 the [knee](examples.md#clinical-knee-ct), seven of eight bones), and the
@@ -664,11 +771,10 @@ segment, or on the amplitude relative to the noise, would keep it out.
 **One profile is short.** A 3–4 mm trabecular segment holds a few
 correlation lengths. A per-node texture needs pooling over neighbours, and
 pooling over a dense plateau can mislead (rule 3 of section 6). Single
-profiles fitted alone can also run away (figure 5): 2 of the 200 plateau profiles and 3 of the 200 wall
-profiles end over 2.5 mm thick with the spectral model where the step model
-does not. The
-regularisation of the global methods is what keeps fits of real surfaces
-stable.
+profiles fitted alone can also run away (figure 5): 2 of the 200 plateau
+profiles and 3 of the 200 wall profiles end over 2.5 mm thick with the
+spectral model where the step model does not. The regularisation of the
+global methods is what keeps fits of real surfaces stable.
 
 **Order.** These are accuracy questions. We made the numerics robust first:
 convergence that does not depend on node count or units, and run times
@@ -690,6 +796,8 @@ feasible on normal hardware.
 | innovation | the part of a sample the filter could not predict from the samples before it |
 | Kalman filter | the recursion that computes the likelihood of a state-space model sample by sample |
 | Yule–Walker | the AR's coefficients from its autocovariances; least-squares Yule–Walker uses a window of lags |
+| hidden Markov chain | a sequence of unobserved states (bone, pore), each depending only on the one before |
+| EM | expectation–maximisation: alternately the states' probabilities given the parameters, and the parameters given those probabilities |
 
 ## Reproducing the figures
 
@@ -703,7 +811,7 @@ figures come from a short NumPy re-implementation of the model (dense
 likelihood, Kalman filter, estimation as the library does it, per site),
 written for illustration; it fits each profile on its own.
 The library's Rust implementation is tested to equal the dense likelihood.
-The results of section 8 come from the library ([examples](examples.md),
+The results of sections 8 and 9 come from the library ([examples](examples.md),
 [benchmarks](benchmarks.md)).
 
 ## References
@@ -728,3 +836,8 @@ The results of section 8 come from the library ([examples](examples.md),
   Mathematical Monthly 107(4):353–357, 2000.
 - R. Dahlhaus, *Fitting time series models to nonstationary processes*,
   The Annals of Statistics 25(1):1–37, 1997.
+- G. A. Ackerson, K. S. Fu, *On state estimation in switching
+  environments*, IEEE Transactions on Automatic Control 15(1):10–17, 1970.
+- A. P. Dempster, N. M. Laird, D. B. Rubin, *Maximum likelihood from
+  incomplete data via the EM algorithm*, Journal of the Royal Statistical
+  Society B 39(1):1–38, 1977.

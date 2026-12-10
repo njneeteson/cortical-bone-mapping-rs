@@ -26,7 +26,26 @@
 //!   measured relative to the cortical density;
 //! * **curvature penalty** ([`crate::operators::CurvatureOperator`]): residual
 //!   scale `c = √(μ/N) ρc ℓ` (`ℓ` the curvature length, default `t0`), which
-//!   makes curvature dimensionless so that `μ` plays the same role as `λ`.
+//!   makes curvature dimensionless so that `μ` plays the same role as `λ`;
+//! * **absolute smoothing** (`absolute`): `ω m` measures how the fitted
+//!   surface's offset from the input surface varies, not how the fitted
+//!   surface itself does. Over a refinement, where the input surface is the
+//!   previous fit's, a dent the data pull the surface into is free in the next
+//!   fit, so the surface moves on as long as the data pull, by a fraction of
+//!   the way each move. The absolute form smooths the fitted surface's height
+//!   instead, `ω (m + h)` with `h_i = n_i · (ω V)_i` the input surface's height
+//!   above the Gaussian mean of its neighbours (along the inward sampling
+//!   normal `n`; `m + h` is then, to first order, the fitted surface's height
+//!   above that mean surface). On smoothly curved bone `h` varies slowly and
+//!   `ω h ≈ 0`, so the bone's shape costs nothing (unlike smoothing the
+//!   height itself, which would shrink a convex bone, as Laplacian smoothing
+//!   does); a dent or bump narrower than `σ_reg` has `ω h ≈ h` and is resisted
+//!   whichever fit made it. The residual is `ω m + β ω h`, a fixed offset
+//!   ([`global::Smoothing::offsets`]), so the cost stays quadratic in `m`;
+//!   `β` in `[0, 1]` (`absolute`) goes from the paper's penalty (0) to the
+//!   fully absolute one (1). At `σ_reg` and `λ` tuned for the paper's
+//!   penalty, `β = 1` also flattens real bone shape a few millimetres
+//!   across (a cortical bulge); any `β > 0` gives a refinement a fixed point.
 //!
 //! The fields start from local fits (`init_from_local`) or from the node
 //! starts; the globals from the global fit, or the mean of the local fits.
@@ -46,6 +65,7 @@ use crate::operators::{CurvatureMode, CurvatureOperator, Neighbours, SmoothingOp
 use crate::options::{CurvatureOptions, Method};
 use crate::result::FitInfo;
 use crate::units::{Dimensionless, IntensityContrast, IntensityContrastSq, Length, Quantity, N2, P2};
+use crate::util::{dot, V3};
 
 /// Fit with [`Method::Regularized`]; returns the parameters per node.
 pub(crate) fn fit(
@@ -63,6 +83,7 @@ pub(crate) fn fit(
         cutoff,
         init_from_local,
         curvature,
+        absolute,
     } = &data.options.method
     else {
         unreachable!("regularized::fit with another method")
@@ -71,8 +92,9 @@ pub(crate) fn fit(
     let first = first_estimate(data, start, *init_from_local);
     let (roles, fixed) = roles(data, start, constraints);
     log::debug!(
-        "regularised fit: {} nodes, lambda {lambda}, sigma_reg {sigma}, {neighbours} neighbours, roles {roles:?}, \n         curvature {}, start from {}",
+        "regularised fit: {} nodes, lambda {lambda}, sigma_reg {sigma}, {} neighbours, roles {roles:?}, \n         curvature {}, start from {}",
         points.len(),
+        neighbours.map_or("all within the cut-off".to_string(), |k| k.to_string()),
         curvature.as_ref().map_or("none".to_string(), |c| format!("{:?}", c.mode)),
         if *init_from_local { "local fits" } else { "the node starts" }
     );
@@ -87,6 +109,12 @@ pub(crate) fn fit(
     let op = (*lambda > 0.0).then(|| SmoothingOperator::new(&near, *neighbours, *sigma, *cutoff));
     timings.push(("smoothing operator".to_string(), t_op.end()));
     let coef = smoothing_weights(data, start, &roles, base, contrast);
+    let offset = match &op {
+        Some(op) if *absolute > 0.0 => Some(surface_offset(op, points, nodes.normals, *absolute)),
+        _ => None,
+    };
+    let mut offsets = [None; NPARAM];
+    offsets[M] = offset.as_deref();
     let curv = curvature
         .as_ref()
         .map(|c| curvature_operator(c, nodes, &near, contrast, start.global[T].max(1e-6)));
@@ -100,7 +128,7 @@ pub(crate) fn fit(
         fixed_per_node: fixed,
         interp: None,
         frozen: start.held,
-        smoothing: op.as_ref().map(|op| Smoothing { op, coef }),
+        smoothing: op.as_ref().map(|op| Smoothing { op, coef, offsets }),
         curvature: curv.as_ref(),
         spectral: data.spectral,
         lower: o.model.lower,
@@ -114,6 +142,33 @@ pub(crate) fn fit(
     let si = global::solve(&pr, &mut st, &data.solver);
     info.add_solve(&si);
     pr.node_params(&st)
+}
+
+/// The absolute smoothing's offset of `m`, `β ω h` with `h_i = n_i · (ω V)_i`
+/// (module documentation).
+fn surface_offset(op: &SmoothingOperator, points: &[V3], normals: &[V3], beta: f64) -> Vec<f64> {
+    let n = points.len();
+    let coords: Vec<Vec<f64>> = (0..3).map(|a| points.iter().map(|p| p[a]).collect()).collect();
+    let xs: Vec<&[f64]> = coords.iter().map(|c| c.as_slice()).collect();
+    let mut wv = vec![vec![0.0; n]; 3];
+    op.apply_many(&xs, &mut wv);
+    let h: Vec<f64> = (0..n)
+        .map(|i| dot(normals[i], [wv[0][i], wv[1][i], wv[2][i]]))
+        .collect();
+    let mut b = vec![vec![0.0; n]];
+    op.apply_many(&[&h], &mut b);
+    let mut b = b.pop().unwrap_or_default();
+    b.iter_mut().for_each(|v| *v *= beta);
+    if log::log_enabled!(log::Level::Debug) {
+        let rms = |v: &[f64]| (v.iter().map(|x| x * x).sum::<f64>() / n.max(1) as f64).sqrt();
+        let top = b.iter().fold(0.0f64, |a, &x| a.max(x.abs()));
+        log::debug!(
+            "absolute smoothing: surface height above its neighbourhood mean RMS {:.4}, its roughness ω h RMS {:.4}, max {top:.4}",
+            rms(&h),
+            rms(&b)
+        );
+    }
+    b
 }
 
 /// Where the fields start: local fits from the node starts, or the starts

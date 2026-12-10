@@ -11,10 +11,20 @@
 //! excluded), but the surface can lie against the image's edge without
 //! becoming a cap.
 //!
-//! A face is cut when the starting mask meets it over at least half the
-//! mask's largest section parallel to it (a cut end meets it over a whole
-//! section of the bone; a bone that only comes near the edge, over a
-//! sliver), which does not depend on the bone's size or the units.
+//! A face is cut where the scanning protocol says bone may be cut off
+//! ([`RefineOptions::cut_faces`](super::RefineOptions::cut_faces), by
+//! default the first and last slices) and the starting mask meets it over at
+//! least half its largest section parallel to it within the margin of the
+//! face. A cut end meets the face over a whole section of the bone, about as
+//! large as the sections just inside it; a bone that only comes near the
+//! edge meets it over a sliver, which widens quickly inwards (for a rounded
+//! surface, about a third of the section a few voxels in). The comparison is
+//! local: a shaft cut by the image is a cut end even where the bone is many
+//! times wider elsewhere (a femur's shaft and its condyles). It does not
+//! depend on the bone's size or the units. Every other face is padded: where
+//! the field of view clips a bone along its side (the image's edge runs along
+//! the bone's surface), the section hardly changes inwards either, but
+//! opening the surface there lets it creep into the bone.
 
 use ndarray::{s, Array3, ArrayView3, Axis};
 
@@ -29,9 +39,10 @@ pub(super) struct Padding {
 }
 
 impl Padding {
-    /// `margin` voxels on each face the mask is not cut by (module
+    /// `margin` voxels on each face the mask is not cut by; only the faces
+    /// marked in `cut_faces` (per axis, first and last) can be cut (module
     /// documentation).
-    pub fn of<U: Voxel>(mask: &ArrayView3<U>, margin: usize) -> Padding {
+    pub fn of<U: Voxel>(mask: &ArrayView3<U>, margin: usize, cut_faces: &[[bool; 2]; 3]) -> Padding {
         let (mut lo, mut hi) = ([0; 3], [0; 3]);
         for axis in 0..3 {
             let n = mask.len_of(Axis(axis));
@@ -41,10 +52,17 @@ impl Padding {
                     .filter(|v| v.to_f64() != 0.0)
                     .count()
             };
-            let section = (0..n).map(count).max().unwrap_or(0);
-            let cut = |i: usize| section > 0 && 2 * count(i) >= section;
-            lo[axis] = if cut(0) { 0 } else { margin };
-            hi[axis] = if cut(n - 1) { 0 } else { margin };
+            // the largest section within `margin` voxels of the face
+            let near = |range: std::ops::RangeInclusive<usize>| range.map(count).max().unwrap_or(0);
+            let reach = margin.min(n - 1);
+            let cut = |face: usize, section: usize| section > 0 && 2 * count(face) >= section;
+            let [may_lo, may_hi] = cut_faces[axis];
+            lo[axis] = if may_lo && cut(0, near(0..=reach)) { 0 } else { margin };
+            hi[axis] = if may_hi && cut(n - 1, near(n - 1 - reach..=n - 1)) {
+                0
+            } else {
+                margin
+            };
         }
         Padding { lo, hi }
     }
@@ -125,7 +143,8 @@ mod tests {
         let mask = Array3::from_shape_fn((10, 20, 20), |(_, j, k)| {
             u8::from((5..15).contains(&j) && (1..12).contains(&k))
         });
-        let p = Padding::of(&mask.view(), 3);
+        let all = [[true; 2]; 3];
+        let p = Padding::of(&mask.view(), 3, &all);
         assert_eq!(
             p,
             Padding {
@@ -137,7 +156,25 @@ mod tests {
         // row of voxels per slice): not a cut
         let mut m = mask.clone();
         m.slice_mut(s![.., 5..6, 0]).fill(1);
-        assert_eq!(Padding::of(&m.view(), 3).lo[2], 3);
+        assert_eq!(Padding::of(&m.view(), 3, &all).lo[2], 3);
+        // a narrow shaft cut by the high face of axis 0, the bone many times
+        // wider away from it (a femur's shaft and condyles, cut too): both cut
+        let femur = Array3::from_shape_fn((30, 20, 20), |(i, j, k)| {
+            u8::from(if i < 15 {
+                (2..18).contains(&j) && (2..18).contains(&k)
+            } else {
+                (8..12).contains(&j) && (8..12).contains(&k)
+            })
+        });
+        let p2 = Padding::of(&femur.view(), 3, &all);
+        assert_eq!((p2.lo[0], p2.hi[0]), (0, 0));
+        // the same shaft clipped at its side by the high face of axis 2 over
+        // every slice (its section hardly changes inwards): padded unless the
+        // face is listed as one that may cut bone; the axial ends stay cut
+        let clipped = Array3::from_shape_fn((10, 20, 20), |(_, j, k)| u8::from((5..15).contains(&j) && k >= 8));
+        let axial = Padding::of(&clipped.view(), 3, &crate::refine::options::AXIAL_ENDS);
+        assert_eq!((axial.lo, axial.hi), ([0, 3, 3], [0, 3, 3]));
+        assert_eq!(Padding::of(&clipped.view(), 3, &all).hi[2], 0);
         // the padded mask, excluded voxels and options round-trip
         let pm = p.mask(&mask.view());
         assert_eq!(pm.dim(), (10, 26, 26));

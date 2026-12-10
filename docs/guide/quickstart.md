@@ -110,13 +110,16 @@ and refinement on real images.
 ## Options
 
 Every option can be passed as a keyword, as above, or collected in an
-{class}`~cortical_bone_mapping_rs.Options`. Presets give the parameters of
-Table 1 of our 2025 paper:
+{class}`~cortical_bone_mapping_rs.Options`. Presets give the settings that
+work for a site and scanner, and `Options.table1` the parameters of Table 1
+of our 2025 paper:
 
 ```{doctest}
->>> options = cbm.Options.preset("radius_tibia", rho_c="estimate")
+>>> options = cbm.Options.preset("radius_tibia")
 >>> options.method, options.outside, options.inside
-('regularized', 5.0, 15.0)
+('regularized', 5.0, 5.0)
+>>> cbm.Options.table1("radius_tibia").inside
+15.0
 ```
 
 [Scanners and parameters](scanners.md) explains the presets and what to

@@ -178,6 +178,9 @@ fn spectral_dict<'py>(py: Python<'py>, s: &cbm::SpectralInfo) -> PyResult<Bound<
     sd.set_item("texture_length", s.texture_length)?;
     sd.set_item("texture_sd", s.texture_sd)?;
     sd.set_item("texture_cortex", s.texture_cortex)?;
+    sd.set_item("pore_fraction", s.pore_fraction)?;
+    sd.set_item("pore_length", s.pore_length)?;
+    sd.set_item("pore_depth", s.pore_depth)?;
     Ok(sd)
 }
 

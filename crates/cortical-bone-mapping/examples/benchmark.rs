@@ -129,7 +129,7 @@ fn main() {
 /// likelihood).
 fn all_methods() -> Vec<(&'static str, Method, ProfileModel)> {
     let step = ProfileModel::Step;
-    let spectral = |texture| ProfileModel::Spectral { texture };
+    let spectral = |texture| ProfileModel::Spectral { texture, pores: false };
     let methods: Vec<(&'static str, Method)> = vec![
         ("local", Method::Local),
         ("multigrid", Method::multigrid()),
@@ -138,10 +138,11 @@ fn all_methods() -> Vec<(&'static str, Method, ProfileModel)> {
             Method::Regularized {
                 lambda: 1.0,
                 sigma: 1.9424,
-                neighbours: 64,
+                neighbours: Some(64),
                 cutoff: 3.0,
                 init_from_local: false,
                 curvature: None,
+                absolute: 0.0,
             },
         ),
         ("regularized k=500", Method::regularized()),
@@ -150,10 +151,11 @@ fn all_methods() -> Vec<(&'static str, Method, ProfileModel)> {
             Method::Regularized {
                 lambda: 1.0,
                 sigma: 1.9424,
-                neighbours: 64,
+                neighbours: Some(64),
                 cutoff: 3.0,
                 init_from_local: false,
                 curvature: Some(CurvatureOptions::default()),
+                absolute: 0.0,
             },
         ),
         // a shaft: every normal is in-plane, so the axial blur is tied
@@ -182,7 +184,7 @@ fn volumetric_ablations() -> Vec<(&'static str, Method, ProfileModel)> {
         (
             "volumetric k=64",
             Method::Volumetric(VolumetricOptions {
-                neighbours: 64,
+                neighbours: Some(64),
                 ..tied.clone()
             }),
         ),

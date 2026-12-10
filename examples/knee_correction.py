@@ -28,7 +28,6 @@ from _common import (BONE_COLOURS, RESULTS, START, draw_segments, load_run, prov
                      section_segments, style, write_json, IMAGES)
 
 METHOD = "volumetric"
-REFINE = dict(refine_iterations=150)
 
 
 def sha256(path):
@@ -68,10 +67,11 @@ def compute(dicom, automatic, corrected):
     names = {i: n for i, n in enumerate(knee.LABEL_ORDER, start=1)}
     edited = [i for i in names if ((auto == i) != (corr == i)).any()]
     print("edited bones:", [names[i] for i in edited], flush=True)
-    options = cbm.Options(spacing=sp, **dict(knee.BASE, **scanner(METHOD)), **knee.METHOD_OPTIONS[METHOD])
+    options = cbm.Options.preset(knee.PRESET, spacing=sp, **dict(knee.BASE, **scanner(METHOD)),
+                                 **knee.METHOD_OPTIONS[METHOD])
     t0 = time.perf_counter()
     res = cbm.refine_bones(img, corr.astype(np.uint16), sp, bones=edited, options=options, names=names,
-                           keep_history=True, shared=False, **REFINE)
+                           refine=cbm.RefineOptions.preset(knee.PRESET), keep_history=True, shared=False)
     sec = time.perf_counter() - t0
     v = float(np.prod(sp)) / 1000
     rows, bones = {}, {}
@@ -219,7 +219,7 @@ def main():
     dicom, automatic, corrected = args
     knee_prov = json.loads((RESULTS / "knee.json").read_text())["provenance"]["source_hash"]
     inputs = dict(dicom=Path(dicom).name, automatic=sha256(automatic), corrected=sha256(corrected),
-                  knee_results=knee_prov, method=METHOD, refine=REFINE)
+                  knee_results=knee_prov, method=METHOD, preset=knee.PRESET)
     saved = load_run("knee_correction", __file__, inputs) if "--redraw" in sys.argv else None
     if saved is None:
         prov = provenance(__file__, inputs)

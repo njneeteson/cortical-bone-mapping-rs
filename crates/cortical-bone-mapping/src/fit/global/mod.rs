@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! L = 1/(2NM) Σ_ij γj (f̂ij − fij)²                         data
-//!   + ½ Σ_c κ_c Σ_i ((ω v_c)_i)²                           smoothing
+//!   + ½ Σ_c κ_c Σ_i ((ω v_c)_i + b_c,i)²                   smoothing
 //!   + ½ Σ_surfaces Σ_i ‖r_curv,i‖²                         curvature (extension)
 //! ```
 //!
@@ -66,10 +66,13 @@ pub enum Role {
     Field,
 }
 
-/// Quadratic smoothing penalty `½ κ_c ‖ω v_c‖²` per field channel.
+/// Quadratic smoothing penalty `½ κ_c ‖ω v_c + b_c‖²` per field channel.
 pub struct Smoothing<'a> {
     pub op: &'a SmoothingOperator,
     pub coef: Params,
+    /// Fixed offsets `b_c` per parameter (`None` = 0): the absolute smoothing
+    /// of `m` ([`crate::fit::regularized`]), one value per node.
+    pub offsets: [Option<&'a [f64]>; NPARAM],
 }
 
 /// A global least-squares problem; see the module documentation.

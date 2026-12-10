@@ -1,10 +1,10 @@
 {
   "provenance": {
-    "source_hash": "f10ecaea1ea67c5b",
-    "commit": "d0829f8",
+    "source_hash": "0729b4c8253a7fb8",
+    "commit": "55ab59f",
     "uncommitted_changes": true,
     "version": "0.1.0",
-    "date": "2026-12-05",
+    "date": "2026-12-09",
     "machine": "Windows 11, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
     "inputs": {
       "landmarks": {
@@ -49,37 +49,8 @@
           473
         ]
       },
+      "preset": "ct_knee",
       "base": {
-        "outside": 4.0,
-        "inside": 8.0,
-        "resolution": 0.25,
-        "taubin_iterations": 50,
-        "taubin_passband": 0.1,
-        "global_params": [],
-        "rho_c": "estimate",
-        "init": [
-          0.0,
-          2.0,
-          0.5,
-          0.0,
-          100.0
-        ],
-        "lower": [
-          -4.0,
-          0.05,
-          0.05,
-          -300.0,
-          -300.0
-        ],
-        "upper": [
-          8.0,
-          8.0,
-          2.0,
-          400.0,
-          1200.0
-        ],
-        "reg_sigma": 3.0,
-        "reg_neighbours": 500,
         "progress_every": 0
       },
       "methods": {
@@ -87,13 +58,7 @@
           "method": "local"
         },
         "multigrid": {
-          "method": "multigrid",
-          "multigrid_spacings": [
-            16.0,
-            8.0,
-            4.0,
-            2.0
-          ]
+          "method": "multigrid"
         },
         "regularized": {
           "method": "regularized"
@@ -103,12 +68,8 @@
           "profile_model": "spectral"
         },
         "volumetric": {
-          "method": "volumetric",
-          "vol_scanner_axis": 0
+          "method": "volumetric"
         }
-      },
-      "refine": {
-        "refine_iterations": 150
       },
       "dicom": "MOJO_0281"
     }
@@ -122,554 +83,578 @@
   ],
   "methods": {
     "local": {
-      "time_s": 95.55922679998912,
+      "time_s": 121.13324369999464,
       "bones": {
         "right patella": {
-          "moves": 14,
+          "moves": 17,
           "converged": false,
-          "nodes": 20220,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8637435058013754,
+          "nodes": 23522,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.8844702639652215,
           "thickness_p5_mm": 0.05,
-          "thickness_p95_mm": 3.463248399695431,
-          "bone_outside_cm3": 2.629526295221517
+          "thickness_p95_mm": 3.5531998626873538,
+          "bone_outside_cm3": 4.580124023569028
         },
         "left patella": {
-          "moves": 13,
-          "converged": false,
-          "nodes": 23427,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8602147746332072,
-          "thickness_p5_mm": 0.05,
-          "thickness_p95_mm": 3.5483440489734264,
-          "bone_outside_cm3": 5.444647549144572
-        },
-        "right fibula": {
-          "moves": 13,
-          "converged": false,
-          "nodes": 19736,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8421997915854558,
-          "thickness_p5_mm": 0.05,
-          "thickness_p95_mm": 2.8615056695027716,
-          "bone_outside_cm3": 1.663480740954533
-        },
-        "left fibula": {
-          "moves": 13,
-          "converged": false,
-          "nodes": 21152,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8351720086127699,
-          "thickness_p5_mm": 0.07240973445155713,
-          "thickness_p95_mm": 2.9635940454397702,
-          "bone_outside_cm3": 1.8329485023899836
-        },
-        "right tibia": {
-          "moves": 13,
-          "converged": false,
-          "nodes": 90004,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.6730185793563586,
-          "thickness_p5_mm": 0.05,
-          "thickness_p95_mm": 3.306410580129657,
-          "bone_outside_cm3": 12.010267498423795
-        },
-        "left tibia": {
-          "moves": 13,
-          "converged": false,
-          "nodes": 94622,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.7242550536051389,
-          "thickness_p5_mm": 0.05,
-          "thickness_p95_mm": 3.287433375829864,
-          "bone_outside_cm3": 13.279557237349845
-        },
-        "left femur": {
-          "moves": 14,
-          "converged": false,
-          "nodes": 97696,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.5265203947403696,
-          "thickness_p5_mm": 0.05,
-          "thickness_p95_mm": 2.29006284509941,
-          "bone_outside_cm3": 8.829243932758674
-        },
-        "right femur": {
-          "moves": 14,
-          "converged": false,
-          "nodes": 98148,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.506365542068821,
-          "thickness_p5_mm": 0.05,
-          "thickness_p95_mm": 2.5124345379622484,
-          "bone_outside_cm3": 6.6652913159893075
-        }
-      }
-    },
-    "multigrid": {
-      "time_s": 531.5765060000122,
-      "bones": {
-        "right patella": {
-          "moves": 13,
-          "converged": true,
-          "nodes": 13822,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.9255142996722602,
-          "thickness_p5_mm": 0.0909484328351192,
-          "thickness_p95_mm": 3.459653676248786,
-          "bone_outside_cm3": 1.1820442455193447
-        },
-        "left patella": {
-          "moves": 26,
-          "converged": true,
-          "nodes": 14471,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8485278460221567,
-          "thickness_p5_mm": 0.10250146659246859,
-          "thickness_p95_mm": 3.425383024954466,
-          "bone_outside_cm3": 1.3412011759158209
-        },
-        "right fibula": {
-          "moves": 16,
-          "converged": true,
-          "nodes": 16782,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.9749636883521243,
-          "thickness_p5_mm": 0.24635151344306402,
-          "thickness_p95_mm": 2.8478154197384002,
-          "bone_outside_cm3": 0.5652450451622364
-        },
-        "left fibula": {
-          "moves": 8,
-          "converged": true,
-          "nodes": 18143,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 1.018281644289928,
-          "thickness_p5_mm": 0.20993178745835675,
-          "thickness_p95_mm": 3.051578806960835,
-          "bone_outside_cm3": 0.7796574547162932
-        },
-        "right tibia": {
-          "moves": 11,
-          "converged": false,
-          "nodes": 76488,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8495840386461979,
-          "thickness_p5_mm": 0.0718593256256541,
-          "thickness_p95_mm": 3.4191646713822,
-          "bone_outside_cm3": 11.42387203061751
-        },
-        "left tibia": {
-          "moves": 11,
-          "converged": false,
-          "nodes": 86516,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.858521107076055,
-          "thickness_p5_mm": 0.08641802258699524,
-          "thickness_p95_mm": 3.301703977883552,
-          "bone_outside_cm3": 14.385988721916712
-        },
-        "left femur": {
           "moves": 16,
           "converged": false,
-          "nodes": 86340,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.6078992145208331,
-          "thickness_p5_mm": 0.09669877528295417,
-          "thickness_p95_mm": 2.3246024863981436,
-          "bone_outside_cm3": 6.7572956544909255
+          "nodes": 22020,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 1.1869813304365686,
+          "thickness_p5_mm": 0.05,
+          "thickness_p95_mm": 3.771668218271561,
+          "bone_outside_cm3": 8.318461225904866
+        },
+        "right fibula": {
+          "moves": 17,
+          "converged": false,
+          "nodes": 22689,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.7879837637910596,
+          "thickness_p5_mm": 0.05,
+          "thickness_p95_mm": 2.815971561359102,
+          "bone_outside_cm3": 2.7815449579756266
+        },
+        "left fibula": {
+          "moves": 17,
+          "converged": false,
+          "nodes": 22266,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.8106765795037758,
+          "thickness_p5_mm": 0.05,
+          "thickness_p95_mm": 2.9340971040428743,
+          "bone_outside_cm3": 2.4872897029402807
+        },
+        "right tibia": {
+          "moves": 16,
+          "converged": false,
+          "nodes": 99016,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.6577533379938002,
+          "thickness_p5_mm": 0.05,
+          "thickness_p95_mm": 3.2364111248554956,
+          "bone_outside_cm3": 18.86882080132311
+        },
+        "left tibia": {
+          "moves": 16,
+          "converged": false,
+          "nodes": 100806,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.7106116422254474,
+          "thickness_p5_mm": 0.05,
+          "thickness_p95_mm": 3.2515330648719347,
+          "bone_outside_cm3": 18.042368036506858
+        },
+        "left femur": {
+          "moves": 17,
+          "converged": false,
+          "nodes": 104637,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.5096271147163633,
+          "thickness_p5_mm": 0.05,
+          "thickness_p95_mm": 2.255810098003786,
+          "bone_outside_cm3": 12.808167192670583
         },
         "right femur": {
           "moves": 17,
           "converged": false,
-          "nodes": 92246,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.5564441919462517,
-          "thickness_p5_mm": 0.10208236864939384,
-          "thickness_p95_mm": 2.5273396519995224,
-          "bone_outside_cm3": 5.606977042937656
+          "nodes": 104942,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.4921866842255427,
+          "thickness_p5_mm": 0.05,
+          "thickness_p95_mm": 2.479620753936442,
+          "bone_outside_cm3": 9.987493952803463
+        }
+      }
+    },
+    "multigrid": {
+      "time_s": 610.5699242999981,
+      "bones": {
+        "right patella": {
+          "moves": 19,
+          "converged": true,
+          "nodes": 13818,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.9221344986500606,
+          "thickness_p5_mm": 0.08087438081751641,
+          "thickness_p95_mm": 3.475575063538395,
+          "bone_outside_cm3": 1.2119192175040652
+        },
+        "left patella": {
+          "moves": 24,
+          "converged": true,
+          "nodes": 14515,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.8459596052738492,
+          "thickness_p5_mm": 0.10671316934330811,
+          "thickness_p95_mm": 3.429443968944883,
+          "bone_outside_cm3": 1.318464471573467
+        },
+        "right fibula": {
+          "moves": 9,
+          "converged": true,
+          "nodes": 16836,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.9628893289267875,
+          "thickness_p5_mm": 0.24344381919694236,
+          "thickness_p95_mm": 2.8558062307270142,
+          "bone_outside_cm3": 0.4898966644928082
+        },
+        "left fibula": {
+          "moves": 9,
+          "converged": true,
+          "nodes": 18145,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 1.0232542767580972,
+          "thickness_p5_mm": 0.2095040280032579,
+          "thickness_p95_mm": 3.0603452591489653,
+          "bone_outside_cm3": 0.7764848913196858
+        },
+        "right tibia": {
+          "moves": 16,
+          "converged": false,
+          "nodes": 95185,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.7297676238124491,
+          "thickness_p5_mm": 0.05184551708801561,
+          "thickness_p95_mm": 3.234774995350731,
+          "bone_outside_cm3": 22.097432817937346
+        },
+        "left tibia": {
+          "moves": 16,
+          "converged": false,
+          "nodes": 106966,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.7430720682869398,
+          "thickness_p5_mm": 0.053271885804514016,
+          "thickness_p95_mm": 3.1918279514204575,
+          "bone_outside_cm3": 28.73179164080973
+        },
+        "left femur": {
+          "moves": 20,
+          "converged": false,
+          "nodes": 95219,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.5940486534515096,
+          "thickness_p5_mm": 0.08531673622299177,
+          "thickness_p95_mm": 2.2885050198595884,
+          "bone_outside_cm3": 10.792267534409566
+        },
+        "right femur": {
+          "moves": 20,
+          "converged": false,
+          "nodes": 100762,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.5442324417699251,
+          "thickness_p5_mm": 0.09141464230335572,
+          "thickness_p95_mm": 2.4823224514877786,
+          "bone_outside_cm3": 10.651352843543583
         }
       }
     },
     "regularized": {
-      "time_s": 578.233327700058,
+      "time_s": 646.360854999999,
       "bones": {
         "right patella": {
-          "moves": 5,
+          "moves": 11,
           "converged": true,
-          "nodes": 13262,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 1.0738553228777739,
-          "thickness_p5_mm": 0.2889036482389648,
-          "thickness_p95_mm": 3.131538227198015,
-          "bone_outside_cm3": 1.389054007147984
+          "nodes": 13148,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 1.0972389503317972,
+          "thickness_p5_mm": 0.2983782832908814,
+          "thickness_p95_mm": 3.143289727565407,
+          "bone_outside_cm3": 1.6180073322698254
         },
         "left patella": {
-          "moves": 5,
+          "moves": 12,
           "converged": true,
-          "nodes": 13890,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 1.0362501780480238,
-          "thickness_p5_mm": 0.23422237488881398,
-          "thickness_p95_mm": 2.9443000858795534,
-          "bone_outside_cm3": 1.2320121190159128
+          "nodes": 13700,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 1.0613523052050966,
+          "thickness_p5_mm": 0.2484644410015789,
+          "thickness_p95_mm": 2.950738720473416,
+          "bone_outside_cm3": 1.4556778384767415
         },
         "right fibula": {
-          "moves": 5,
+          "moves": 15,
           "converged": true,
-          "nodes": 16659,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8663466032448965,
-          "thickness_p5_mm": 0.3109221127076035,
-          "thickness_p95_mm": 2.7470255133990524,
-          "bone_outside_cm3": 0.4462739177894551
+          "nodes": 16573,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.8749131089301438,
+          "thickness_p5_mm": 0.32224589769244155,
+          "thickness_p95_mm": 2.7451256617956674,
+          "bone_outside_cm3": 0.5747627353520588
         },
         "left fibula": {
-          "moves": 4,
+          "moves": 9,
           "converged": true,
-          "nodes": 18011,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.9512453720555645,
-          "thickness_p5_mm": 0.292308579418213,
-          "thickness_p95_mm": 3.059317617601601,
-          "bone_outside_cm3": 0.6519617780028414
+          "nodes": 17834,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.9512134379717474,
+          "thickness_p5_mm": 0.2939925219720087,
+          "thickness_p95_mm": 3.051304915863076,
+          "bone_outside_cm3": 0.8753631171806195
         },
         "right tibia": {
-          "moves": 6,
+          "moves": 17,
           "converged": true,
-          "nodes": 65360,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.9055016864639458,
-          "thickness_p5_mm": 0.15210583168851366,
-          "thickness_p95_mm": 3.1893480113923744,
-          "bone_outside_cm3": 3.3118918057751796
+          "nodes": 65100,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.9145556639792143,
+          "thickness_p5_mm": 0.15643958444833006,
+          "thickness_p95_mm": 3.184545899356557,
+          "bone_outside_cm3": 3.7790517659256344
         },
         "left tibia": {
-          "moves": 11,
+          "moves": 18,
           "converged": true,
-          "nodes": 70417,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 1.0075182831264249,
-          "thickness_p5_mm": 0.15668228445280893,
-          "thickness_p95_mm": 3.2185150632172963,
-          "bone_outside_cm3": 4.845826208034906
+          "nodes": 70406,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 1.0065068555656005,
+          "thickness_p5_mm": 0.15645174580576593,
+          "thickness_p95_mm": 3.21546808779731,
+          "bone_outside_cm3": 4.96982056078565
         },
         "left femur": {
-          "moves": 11,
+          "moves": 19,
           "converged": true,
-          "nodes": 76047,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.6100262942021003,
-          "thickness_p5_mm": 0.20345835170523674,
-          "thickness_p95_mm": 2.3212907350605563,
-          "bone_outside_cm3": 3.378780017386988
+          "nodes": 75941,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.610906091348726,
+          "thickness_p5_mm": 0.20261865301509085,
+          "thickness_p95_mm": 2.312963712051495,
+          "bone_outside_cm3": 3.479773285512327
         },
         "right femur": {
-          "moves": 5,
+          "moves": 16,
           "converged": true,
-          "nodes": 82334,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.5508917221894536,
-          "thickness_p5_mm": 0.21502299778739012,
-          "thickness_p95_mm": 2.6125179852721407,
-          "bone_outside_cm3": 1.8718124039984254
+          "nodes": 82154,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.5531657571015215,
+          "thickness_p5_mm": 0.21673733437145296,
+          "thickness_p95_mm": 2.6082079267504286,
+          "bone_outside_cm3": 2.2921770540489192
         }
       }
     },
     "spectral": {
-      "time_s": 1130.104847599985,
+      "time_s": 1198.4634590999995,
       "bones": {
         "right patella": {
-          "moves": 5,
+          "moves": 9,
           "converged": true,
-          "nodes": 13226,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 1.0420025185193378,
-          "thickness_p5_mm": 0.40679097182836244,
-          "thickness_p95_mm": 2.8444367414596914,
-          "bone_outside_cm3": 1.4384931200784508,
+          "nodes": 13140,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 1.0541607302400837,
+          "thickness_p5_mm": 0.41915083963069616,
+          "thickness_p95_mm": 2.8461521757419184,
+          "bone_outside_cm3": 1.611133444910509,
           "spectral": {
             "per_node": false,
-            "noise_sd": 33.40324990346207,
-            "noise_correlation": 0.8788313485843618,
-            "noise_length": 1.0625118189074028,
+            "noise_sd": 33.39281941502922,
+            "noise_correlation": 0.878787863602779,
+            "noise_length": 1.0617746585816785,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
             "texture_length": NaN,
             "texture_sd": NaN,
-            "texture_cortex": NaN
+            "texture_cortex": NaN,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         },
         "left patella": {
-          "moves": 5,
+          "moves": 9,
           "converged": true,
-          "nodes": 13710,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 1.1570469760948368,
-          "thickness_p5_mm": 0.39317181706363147,
-          "thickness_p95_mm": 2.5741277186855984,
-          "bone_outside_cm3": 1.531554979712271,
+          "nodes": 13470,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 1.1715367926419895,
+          "thickness_p5_mm": 0.42298824018260717,
+          "thickness_p95_mm": 2.588791256092815,
+          "bone_outside_cm3": 1.8329485023899836,
           "spectral": {
             "per_node": false,
-            "noise_sd": 40.083887143868836,
-            "noise_correlation": 0.7989807591701626,
-            "noise_length": 0.4918985758584838,
+            "noise_sd": 40.085770245124166,
+            "noise_correlation": 0.7990085900671765,
+            "noise_length": 0.49187813826974225,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
             "texture_length": NaN,
             "texture_sd": NaN,
-            "texture_cortex": NaN
+            "texture_cortex": NaN,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         },
         "right fibula": {
-          "moves": 4,
+          "moves": 9,
           "converged": true,
-          "nodes": 16717,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8398221941499333,
-          "thickness_p5_mm": 0.36410061444707675,
-          "thickness_p95_mm": 2.590950380606941,
-          "bone_outside_cm3": 0.28896764937433317,
+          "nodes": 16552,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.847400977987325,
+          "thickness_p5_mm": 0.37111018352037645,
+          "thickness_p95_mm": 2.5831737626589977,
+          "bone_outside_cm3": 0.48302277713349195,
           "spectral": {
             "per_node": false,
-            "noise_sd": 25.31558851946456,
-            "noise_correlation": 0.8811827443945073,
-            "noise_length": 0.6209932928628299,
+            "noise_sd": 25.330138558826736,
+            "noise_correlation": 0.8812086553516236,
+            "noise_length": 0.6212881404347665,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
             "texture_length": NaN,
             "texture_sd": NaN,
-            "texture_cortex": NaN
+            "texture_cortex": NaN,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         },
         "left fibula": {
-          "moves": 4,
+          "moves": 9,
           "converged": true,
-          "nodes": 18005,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.953051826747255,
-          "thickness_p5_mm": 0.3765187235446576,
-          "thickness_p95_mm": 2.9768338510776062,
-          "bone_outside_cm3": 0.6791929471570558,
+          "nodes": 17754,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.9496302226568041,
+          "thickness_p5_mm": 0.37968739849691474,
+          "thickness_p95_mm": 2.9703673539583013,
+          "bone_outside_cm3": 0.9552059626619083,
           "spectral": {
             "per_node": false,
-            "noise_sd": 58.070661314620345,
-            "noise_correlation": 0.42773975944063086,
-            "noise_length": 0.1478636830812444,
+            "noise_sd": 58.166571806687806,
+            "noise_correlation": 0.42765885890080757,
+            "noise_length": 0.14767754400103048,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
             "texture_length": NaN,
             "texture_sd": NaN,
-            "texture_cortex": NaN
+            "texture_cortex": NaN,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         },
         "right tibia": {
-          "moves": 5,
+          "moves": 13,
           "converged": true,
-          "nodes": 65667,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8436742016754021,
-          "thickness_p5_mm": 0.19267905027563023,
-          "thickness_p95_mm": 3.2138155536033834,
-          "bone_outside_cm3": 2.38127320943698,
+          "nodes": 65224,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.8666781390042421,
+          "thickness_p5_mm": 0.19637545378820268,
+          "thickness_p95_mm": 3.214803910236596,
+          "bone_outside_cm3": 3.019222832438138,
           "spectral": {
             "per_node": false,
-            "noise_sd": 34.9692683308245,
-            "noise_correlation": 0.8257347211140272,
-            "noise_length": 0.6322761684100326,
+            "noise_sd": 35.079547477463265,
+            "noise_correlation": 0.8252989355135345,
+            "noise_length": 0.6129756844246501,
             "texture_fraction": 1.0,
-            "texture_period": 5.376385044912856,
-            "texture_regularity": 0.9657940046110839,
-            "texture_length": 0.19812289705308458,
-            "texture_sd": 43.880687281912834,
-            "texture_cortex": 1.0
+            "texture_period": 5.373553852945741,
+            "texture_regularity": 0.9722778472498946,
+            "texture_length": 0.16065740947978696,
+            "texture_sd": 43.170662455280876,
+            "texture_cortex": 1.0,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         },
         "left tibia": {
-          "moves": 14,
+          "moves": 20,
           "converged": true,
-          "nodes": 70233,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.9427077802227548,
-          "thickness_p5_mm": 0.17919880906729263,
-          "thickness_p95_mm": 3.2963918278473865,
-          "bone_outside_cm3": 4.628505615367293,
+          "nodes": 70197,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.9483123591152834,
+          "thickness_p5_mm": 0.18069626673136704,
+          "thickness_p95_mm": 3.295262466290375,
+          "bone_outside_cm3": 4.696980108677405,
           "spectral": {
             "per_node": false,
-            "noise_sd": 30.3644229420922,
-            "noise_correlation": 0.8463028999056985,
-            "noise_length": 0.7209468775488787,
+            "noise_sd": 30.42526479779661,
+            "noise_correlation": 0.845639253486354,
+            "noise_length": 0.7041001734911242,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
             "texture_length": NaN,
             "texture_sd": NaN,
-            "texture_cortex": NaN
+            "texture_cortex": NaN,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         },
         "left femur": {
-          "moves": 6,
+          "moves": 20,
           "converged": true,
-          "nodes": 76427,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.5156358688057139,
-          "thickness_p5_mm": 0.20426000461341792,
-          "thickness_p95_mm": 2.256982301614653,
-          "bone_outside_cm3": 2.4727487873724963,
+          "nodes": 76236,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.5302391102033117,
+          "thickness_p5_mm": 0.20980273728649854,
+          "thickness_p95_mm": 2.2500829062345167,
+          "bone_outside_cm3": 2.8145924933569546,
           "spectral": {
             "per_node": false,
-            "noise_sd": 59.86099515348223,
-            "noise_correlation": 0.9188054541601298,
-            "noise_length": 1.7958744541634226,
+            "noise_sd": 60.30190631548882,
+            "noise_correlation": 0.9197795697540518,
+            "noise_length": 1.7852813382803414,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
             "texture_length": NaN,
             "texture_sd": NaN,
-            "texture_cortex": NaN
+            "texture_cortex": NaN,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         },
         "right femur": {
-          "moves": 5,
+          "moves": 9,
           "converged": true,
-          "nodes": 82460,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.4803592728306909,
-          "thickness_p5_mm": 0.22886332197451056,
-          "thickness_p95_mm": 2.5471266165935793,
-          "bone_outside_cm3": 1.5767640081139278,
+          "nodes": 82271,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.4786748741632277,
+          "thickness_p5_mm": 0.2284375878254442,
+          "thickness_p95_mm": 2.534423268561698,
+          "bone_outside_cm3": 1.9008942351339941,
           "spectral": {
             "per_node": false,
-            "noise_sd": 53.35862840685272,
-            "noise_correlation": 0.9035041041069864,
-            "noise_length": 1.336517016012103,
+            "noise_sd": 55.72350184696771,
+            "noise_correlation": 0.9077325014238097,
+            "noise_length": 1.391214713398216,
             "texture_fraction": 0.0,
             "texture_period": NaN,
             "texture_regularity": NaN,
             "texture_length": NaN,
             "texture_sd": NaN,
-            "texture_cortex": NaN
+            "texture_cortex": NaN,
+            "pore_fraction": 0.0,
+            "pore_length": 0.0,
+            "pore_depth": 0.0
           }
         }
       }
     },
     "volumetric": {
-      "time_s": 726.291247599991,
+      "time_s": 808.5999983000002,
       "bones": {
         "right patella": {
-          "moves": 5,
+          "moves": 16,
           "converged": true,
-          "nodes": 13732,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.842899418159142,
-          "thickness_p5_mm": 0.11767538828654642,
-          "thickness_p95_mm": 2.823367235133488,
-          "bone_outside_cm3": 0.9589072866246171,
+          "nodes": 13704,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.8493228705163627,
+          "thickness_p5_mm": 0.11192100034562423,
+          "thickness_p95_mm": 2.8169489013587135,
+          "bone_outside_cm3": 1.086602963338069,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         },
         "left patella": {
-          "moves": 5,
+          "moves": 9,
           "converged": true,
-          "nodes": 14342,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.7768249770183518,
-          "thickness_p5_mm": 0.09860582309056132,
-          "thickness_p95_mm": 2.4732938471905914,
-          "bone_outside_cm3": 0.8097968069840645,
+          "nodes": 14314,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.7804419639588716,
+          "thickness_p5_mm": 0.10343244811643511,
+          "thickness_p95_mm": 2.463213041738026,
+          "bone_outside_cm3": 0.9057668497314414,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         },
         "right fibula": {
-          "moves": 4,
+          "moves": 9,
           "converged": true,
-          "nodes": 16847,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.7881211402401951,
-          "thickness_p5_mm": 0.2575602918394993,
-          "thickness_p95_mm": 2.7428186651427007,
-          "bone_outside_cm3": 0.22128629691337318,
+          "nodes": 16780,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.7898954969809289,
+          "thickness_p5_mm": 0.25813665719040724,
+          "thickness_p95_mm": 2.74029238251974,
+          "bone_outside_cm3": 0.3555914807030907,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         },
         "left fibula": {
-          "moves": 4,
+          "moves": 9,
           "converged": true,
-          "nodes": 18237,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.8737498629101204,
-          "thickness_p5_mm": 0.23531278393735264,
-          "thickness_p95_mm": 2.881226519078297,
-          "bone_outside_cm3": 0.5115758477029595,
+          "nodes": 18110,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.8730870650650153,
+          "thickness_p5_mm": 0.23353097712280374,
+          "thickness_p95_mm": 2.879899836499032,
+          "bone_outside_cm3": 0.7040446937638145,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         },
         "right tibia": {
-          "moves": 7,
+          "moves": 20,
           "converged": true,
-          "nodes": 66172,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.7438909946966792,
-          "thickness_p5_mm": 0.1340598023964024,
-          "thickness_p95_mm": 3.150516638531152,
-          "bone_outside_cm3": 2.5245673228504186,
+          "nodes": 66188,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.7452836598066532,
+          "thickness_p5_mm": 0.13428448807994922,
+          "thickness_p95_mm": 3.1490452792888672,
+          "bone_outside_cm3": 2.6213305064469474,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         },
         "left tibia": {
-          "moves": 9,
+          "moves": 11,
           "converged": true,
-          "nodes": 71851,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.7950285246045451,
-          "thickness_p5_mm": 0.15750945844419034,
-          "thickness_p95_mm": 3.166884537701449,
-          "bone_outside_cm3": 3.4816239474936816,
+          "nodes": 71866,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.794385069183009,
+          "thickness_p5_mm": 0.15605187685070923,
+          "thickness_p95_mm": 3.170093497698286,
+          "bone_outside_cm3": 3.5152002434411105,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         },
         "left femur": {
-          "moves": 9,
+          "moves": 21,
           "converged": true,
-          "nodes": 76856,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.5381579946872723,
-          "thickness_p5_mm": 0.1738262893446364,
-          "thickness_p95_mm": 2.29957299727616,
-          "bone_outside_cm3": 2.6292619149384664,
+          "nodes": 76842,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.5383042423499842,
+          "thickness_p5_mm": 0.17494870376446436,
+          "thickness_p95_mm": 2.297512531595486,
+          "bone_outside_cm3": 2.6980007885316284,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         },
         "right femur": {
-          "moves": 5,
+          "moves": 9,
           "converged": true,
-          "nodes": 82744,
-          "rho_c": 1488.459716796875,
-          "thickness_median_mm": 0.5074427371266677,
-          "thickness_p5_mm": 0.1880568435797484,
-          "thickness_p95_mm": 2.6030641062499376,
-          "bone_outside_cm3": 1.5809940926427377,
+          "nodes": 82723,
+          "rho_c": 1488.4191284179688,
+          "thickness_median_mm": 0.508159754492114,
+          "thickness_p5_mm": 0.1876818389158199,
+          "thickness_p95_mm": 2.600497266286481,
+          "bone_outside_cm3": 1.8392936291831985,
           "psf_mm": [
-            0.6656929574947139,
-            0.7428420209663152
+            0.6656752130682649,
+            0.7428493924675338
           ]
         }
       }

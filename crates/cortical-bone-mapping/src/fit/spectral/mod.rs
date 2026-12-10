@@ -23,7 +23,7 @@
 //! scanner noise, also an AR(2) (the reconstruction's kernel correlates
 //! neighbouring samples; AR(1) and white noise are special cases). The
 //! profile is Gaussian, and its negative log-likelihood, by a Kalman filter
-//! in `O(n)` ([`kalman`]), replaces the least-squares data term of the global
+//! in `O(n)` (`kalman`), replaces the least-squares data term of the global
 //! methods: `m` and `t` enter through the mean (where the density steps) and
 //! through the covariance (where the texture switches on), so dense
 //! trabeculae cost little as texture but much as cortex.
@@ -39,8 +39,17 @@
 //!
 //! The noise and texture are estimated per scan, or per node (pooled over
 //! its neighbours), from the residuals of the method's start, and held
-//! during the solve ([`estimate`]); nothing is assumed about a person's
+//! during the solve (`estimate`); nothing is assumed about a person's
 //! densities, trabecular thickness or spacing.
+//!
+//! **Cortical pores** (optional, [`Pores`]). A porous cortex is solid bone
+//! with sparse dark holes: one-sided, deep and a few samples long, which a
+//! Gaussian texture in the cortex (amplitude `κ`) takes for a surprise, so
+//! the fit ends the cortex at the first large pore. With pores on, each
+//! cortical sample is bone or pore, a hidden Markov chain whose pore state
+//! lowers the sample by a depth up to the contrast `ρc − ρs`; the cost is
+//! the mixture's likelihood (`kalman`). The pore fraction and length are
+//! estimated per scan with the noise and texture.
 //!
 //! # References
 //!
@@ -62,7 +71,7 @@ pub(crate) mod kalman;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use estimate::{estimate, Fits};
+pub(crate) use estimate::{estimate, estimate_pores, Fits};
 
 /// A second-order autoregression along the profile,
 /// `z_j = a1 z_{j−1} + a2 z_{j−2} + η_j`, `η ~ N(0, s2)`: two complex poles
@@ -236,13 +245,53 @@ impl Texture {
     }
 }
 
+/// Cortical pores (module documentation of `kalman`): each cortical
+/// sample is bone or pore, a two-state Markov chain.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pores {
+    /// The fraction `π` of the cortex's samples in pores.
+    pub fraction: f64,
+    /// A pore's mean length along the profile `L`, in samples (at least 1).
+    pub length: f64,
+    /// A pore's mean depth `δ` and its spread `τ`: uniform over the contrast
+    /// `C = ρc − ρs` (partial volume), `δ = C/2`, `τ = C/√12`.
+    pub depth: f64,
+    pub spread: f64,
+}
+
+impl Pores {
+    /// Pores of fraction `fraction` and mean length `length` (samples), at
+    /// the contrast `contrast`.
+    pub fn new(fraction: f64, length: f64, contrast: f64) -> Pores {
+        Pores {
+            fraction,
+            length: length.max(1.0),
+            depth: 0.5 * contrast,
+            spread: contrast / 12f64.sqrt(),
+        }
+    }
+
+    /// The chain's probability of entering a pore at the next sample,
+    /// `π / ((1 − π) L)`, which keeps the fraction `π`.
+    pub fn enter(&self) -> f64 {
+        (self.fraction / ((1.0 - self.fraction) * self.length)).min(1.0)
+    }
+
+    /// The chain's probability of leaving a pore at the next sample, `1/L`.
+    pub fn leave(&self) -> f64 {
+        1.0 / self.length
+    }
+}
+
 /// A scan's spectral model: its noise, its texture (one per scan, or one
-/// per node), and the width of the texture's gate.
+/// per node), the width of the texture's gate, and its cortical pores
+/// (`None`: not modelled, or none found).
 #[derive(Clone, Debug)]
 pub struct SpectralModel {
     pub noise: Noise,
     pub textures: Vec<Texture>,
     pub gate: f64,
+    pub pores: Option<Pores>,
 }
 
 impl SpectralModel {
@@ -277,6 +326,9 @@ impl SpectralModel {
             texture_length: median(on.iter().map(|t| t.ar.correlation_length(step)).collect()),
             texture_sd: median(on.iter().map(|t| t.ar.stationary().0.sqrt()).collect()),
             texture_cortex: median(on.iter().map(|t| t.cortex).collect()),
+            pore_fraction: self.pores.map_or(0.0, |p| p.fraction),
+            pore_length: self.pores.map_or(0.0, |p| p.length * step),
+            pore_depth: self.pores.map_or(0.0, |p| p.depth),
         }
     }
 
@@ -284,7 +336,8 @@ impl SpectralModel {
         let i = self.info(step);
         format!(
             "noise sd {:.3}, correlation {:.3}, length {:.4}; texture on {:.0}% of {} ({}), period {:.3}, \
-             regularity {:.3}, length {:.4}, sd {:.3}, cortex {:.3}",
+             regularity {:.3}, length {:.4}, sd {:.3}, cortex {:.3}; pores {:.3} of the cortex, length {:.4}, \
+             depth {:.3}",
             i.noise_sd,
             i.noise_correlation,
             i.noise_length,
@@ -295,7 +348,10 @@ impl SpectralModel {
             i.texture_regularity,
             i.texture_length,
             i.texture_sd,
-            i.texture_cortex
+            i.texture_cortex,
+            i.pore_fraction,
+            i.pore_length,
+            i.pore_depth
         )
     }
 }

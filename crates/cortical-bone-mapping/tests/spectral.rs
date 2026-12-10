@@ -11,7 +11,7 @@ use cortical_bone_mapping::*;
 fn spectral(o: Options, texture: TextureScope) -> Options {
     Options {
         model: ModelOptions {
-            profile: ProfileModel::Spectral { texture },
+            profile: ProfileModel::Spectral { texture, pores: false },
             ..o.model
         },
         ..o

@@ -136,7 +136,9 @@ fn gradient_matches_finite_differences_with_all_terms() {
     };
     let w = residual_weights(&x, 3.0);
     let near = crate::operators::Neighbours::euclidean(&mesh.vertices);
-    let sm = SmoothingOperator::new(&near, 6, 0.8, f64::INFINITY);
+    let sm = SmoothingOperator::new(&near, Some(6), 0.8, f64::INFINITY);
+    // an offset on m (the absolute smoothing) enters the gradient too
+    let offset: Vec<f64> = (0..n).map(|_| 0.1 * rng.normal()).collect();
     let absolute = CurvatureMode::Absolute { kappa: 0.3 };
     for (mode, measure) in [
         (CurvatureMode::Change, CurvatureMeasure::Mean),
@@ -168,6 +170,7 @@ fn gradient_matches_finite_differences_with_all_terms() {
                     smoothing: Some(Smoothing {
                         op: &sm,
                         coef: [3.0, 2.0, 1.0, 0.0, 0.0],
+                        offsets: [Some(&offset), None, None, None, None],
                     }),
                     curvature: Some(&cv),
                     spectral: None,
@@ -214,7 +217,7 @@ fn smoothing_reduces_noise_in_thickness() {
     let (prof, x, truth, pts) = synth(400, 4, 60.0);
     let w = residual_weights(&x, 2.0);
     let (lo, hi) = bounds();
-    let sm = SmoothingOperator::new(&crate::operators::Neighbours::euclidean(&pts), 10, 0.2, 3.0);
+    let sm = SmoothingOperator::new(&crate::operators::Neighbours::euclidean(&pts), Some(10), 0.2, 3.0);
     let run = |lambda: f64| {
         let coef = 1000.0f64.powi(2) / (400.0 * 0.8f64.powi(2)) * lambda;
         let pr = Problem {
@@ -229,6 +232,7 @@ fn smoothing_reduces_noise_in_thickness() {
             smoothing: Some(Smoothing {
                 op: &sm,
                 coef: [coef, coef, coef * 16.0, 0.0, 0.0],
+                offsets: [None; 5],
             }),
             curvature: None,
             spectral: None,
