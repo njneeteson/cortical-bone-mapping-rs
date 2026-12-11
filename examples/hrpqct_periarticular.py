@@ -1,8 +1,10 @@
 """The periarticular region of an HR-pQCT proximal tibia: the 1D global
-regularised method refined from our own start, against the provided cortical
-and trabecular masks. (The local method diverges here, and the volumetric
-method is left out until its refinement on HR-pQCT is tuned: each of its
-moves rebuilds a band of about 345 million voxels on this slab.)
+regularised method, with the step and with the spectral profile model
+(texture per scan and per node), refined from our own start, against the
+provided cortical and trabecular masks. (The local method diverges here, and
+the volumetric method is left out until its refinement on HR-pQCT is tuned:
+each of its moves rebuilds a band of about 345 million voxels on this
+slab.)
 
 The scan (XtremeCT II, 60.7 µm voxels; TRIKNEE, participant 22, right tibia,
 scan 1) is not part of the repository; it is used with the participant's
@@ -20,8 +22,9 @@ Pipeline:
    tibia the label overlapping the provided bone mask most,
    ``cbm.bone_hulls`` with a 4 mm closing;
 3. ``cbm.refine_bones`` on the tibia (the other bones excluded) with the 1D
-   global regularised method (HR-pQCT settings below), at most 15 moves (beyond about 5 the moves are below half a voxel and the masks
-   barely change);
+   global regularised method, with the step and the spectral profile model,
+   and the library's HR-pQCT knee presets (``cbm.Options.preset`` and
+   ``cbm.RefineOptions.preset``);
 4. comparison in the region: each column of the regions from their bottom
    through the bone's top (the articular surface) and 1 mm above it.
    Labels: cortex, trabecular (bone that is not cortex), background; Dice
@@ -32,8 +35,9 @@ Writes examples/results/hrpqct_periarticular.json and the
 examples/images/hrpqct_periarticular_* figures: per method, six sections
 (three coronal, three sagittal) where the masks
 disagree most, each as the provided masks, the refined masks and the
-disagreement over the image; and the refined surfaces with those sections
-in 3D.
+disagreement over the image; the refined surfaces with those sections
+in 3D; and each refinement's convergence, fit by fit (also saved per
+method as ``history`` in the results).
 
     python examples/hrpqct_periarticular.py /path/to/TRIKNEE_folder TRIKNEE_22_TR_1
     python examples/hrpqct_periarticular.py ... --redraw   # from the last run, if the code is unchanged
@@ -53,15 +57,17 @@ from aim import read_aim
 VOXEL = 0.0607  # mm
 BONE_THRESHOLD = 320.0  # mg HA/cm³, for our start's bone labels
 CLOSING_MM = 4.0
-SIGMA_VOXELS = 25  # σ_reg in voxels
-METHODS = ("regularized",)
-SETTINGS = dict(rho_c="estimate", normal_constraint="none", progress_every=0, grid_step=4, inside=5.0,
-                reg_sigma=SIGMA_VOXELS * VOXEL, reg_cutoff=3.0, reliability=False)
-METHOD_SETTINGS = {"regularized": {}}
-REFINE = dict(refine_iterations=15)
+METHODS = ("regularized", "spectral", "spectral-node")
+PRESET = "knee"  # cbm.Options.preset and cbm.RefineOptions.preset
+SETTINGS = dict(progress_every=0)  # beside the preset
+METHOD_SETTINGS = {
+    "regularized": {},
+    "spectral": dict(profile_model="spectral"),
+    "spectral-node": dict(profile_model="spectral", spectral_texture="node"),
+}
 REGION_ABOVE_MM = 1.0  # the comparison region reaches this far above the bone's top
-INPUTS = dict(voxel=VOXEL, threshold=BONE_THRESHOLD, closing=CLOSING_MM, settings=SETTINGS,
-              methods=METHOD_SETTINGS, refine=REFINE, region_above=REGION_ABOVE_MM)
+INPUTS = dict(voxel=VOXEL, threshold=BONE_THRESHOLD, closing=CLOSING_MM, preset=PRESET, settings=SETTINGS,
+              methods=METHOD_SETTINGS, region_above=REGION_ABOVE_MM)
 LOG = Path(tempfile.gettempdir()) / "cbm_hrpqct_periarticular.log"
 
 
@@ -81,8 +87,9 @@ def read_scan(folder, name):
 def slab_box(cort, trab, roi, sp):
     """The slab (voxel slices) around the regions (module documentation)."""
     bone = cort | trab
-    pad_in = int(np.ceil((SETTINGS["inside"] + 1.0) / sp[0]))
-    pad_out = [int(np.ceil((5.0 + 1.0) / s)) for s in sp]  # the preset's 5 mm outside, + 1 mm
+    preset = cbm.Options.preset(PRESET, voxel=VOXEL)
+    pad_in = int(np.ceil((preset.inside + 1.0) / sp[0]))
+    pad_out = [int(np.ceil((preset.outside + 1.0) / s)) for s in sp]
     z = np.flatnonzero(roi.any((1, 2)))
     cols = roi.any(0)
     top = int(np.flatnonzero(bone[:, cols].any(1)).max())
@@ -126,18 +133,6 @@ def start(img, ref_bone, sp):
     return labels, tib, starts
 
 
-def method_options(method, starts, tib, sp):
-    """The HR-pQCT options, with the neighbour count reaching 3 σ_reg at the
-    node spacing of the starting surface."""
-    base = cbm.Options.preset("knee", voxel=VOXEL, spacing=sp, method=method, **SETTINGS,
-                              **METHOD_SETTINGS[method])
-    v, f, _ = cbm.mask_surface(starts == tib, sp, options=base)
-    tri = v[f]
-    area = 0.5 * np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1).sum()
-    k = int(np.ceil(np.pi * (3 * SETTINGS["reg_sigma"]) ** 2 / (area / len(v))))
-    return cbm.Options(**{**base.__dict__, "reg_neighbours": k})
-
-
 def dice(a, b):
     return float(2 * (a & b).sum() / max(1, a.sum() + b.sum()))
 
@@ -169,14 +164,16 @@ def for_figures(img, sp, ref, region, runs):
     box = region_box(region, sp)
     shift = np.array([s.start for s in box]) * np.array(sp)
     return dict(img=img[box], spacing=sp, ref=ref[box], region=region[box],
-                runs={m: dict(labels=v["labels"][box], surface=(v["surface"][0] - shift, v["surface"][1]))
+                runs={m: dict(labels=v["labels"][box], surface=(v["surface"][0] - shift, v["surface"][1]),
+                              history=v["row"]["history"])
                       for m, v in runs.items()})
 
 
 def run_method(method, img, starts, tib, sp, ref_lab, region):
     t0 = time.perf_counter()
-    options = method_options(method, starts, tib, sp)
-    rr = cbm.refine_bones(img, starts, sp, bones=[tib], options=options, verbose=False, masks=True, **REFINE)[tib]
+    options = cbm.Options.preset(PRESET, voxel=VOXEL, spacing=sp, **SETTINGS, **METHOD_SETTINGS[method])
+    rr = cbm.refine_bones(img, starts, sp, bones=[tib], options=options, refine=cbm.RefineOptions.preset(PRESET),
+                          verbose=False, masks=True)[tib]
     elapsed = time.perf_counter() - t0
     lab = labels_of(rr.cortical_mask, rr.periosteal_mask)
     row = dict(time_s=round(elapsed, 1), moves=len(rr.history) - 1, converged=bool(rr.converged),
@@ -185,7 +182,10 @@ def run_method(method, img, starts, tib, sp, ref_lab, region):
                dice_cortex=dice((lab == 1) & region, (ref_lab == 1) & region),
                dice_trabecular=dice((lab == 2) & region, (ref_lab == 2) & region),
                ct_th_mm=mean_thickness(lab == 1, region, sp))
+    if "spectral" in rr.result.info:
+        row["spectral"] = rr.result.info["spectral"]
     print(method, row, flush=True)
+    row["history"] = [{k: (round(v, 6) if isinstance(v, float) else v) for k, v in h.items()} for h in rr.history]
     return dict(row=row, labels=lab, surface=(rr.result.surface_vertices, rr.result.surface_faces))
 
 
@@ -309,7 +309,29 @@ def fig_context(d, secs, plt):
     save(fig, "hrpqct_periarticular_context.png")
 
 
-METHOD_LABELS = {"regularized": "1D regularised"}
+METHOD_LABELS = {"regularized": "1D regularised, step", "spectral": "1D regularised, spectral",
+                 "spectral-node": "1D regularised, spectral per node"}
+
+
+def fig_convergence(d, plt):
+    """Per method and fit: the vertices still moving one way (converged at
+    none), the mask's change in the move that followed, and the fit's
+    iterations."""
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.2), layout="constrained")
+    for method in METHODS:
+        h = d["runs"][method]["history"]
+        k = np.arange(len(h))
+        line, = axes[0].plot(k, [max(e["still_moving"], 0.5) for e in h], "o-", label=METHOD_LABELS[method])
+        moved = [e["mask_change"] for e in h[:-1]]
+        axes[1].plot(k[:-1], moved, "o-", color=line.get_color())
+        axes[2].plot(k, [e["fit_iterations"] for e in h], "o-", color=line.get_color())
+    axes[0].set(yscale="log", xlabel="fit", ylabel="vertices (0 drawn at 0.5)",
+                title="vertices in regions still moving one way")
+    axes[0].legend(fontsize=8)
+    axes[1].set(yscale="log", xlabel="move after fit", ylabel="mask change (voxels)",
+                title="voxels that changed side, as a mean depth\nover the surface")
+    axes[2].set(xlabel="fit", ylabel="Gauss–Newton iterations", title="the fit's iterations")
+    save(fig, "hrpqct_periarticular_convergence.png")
 
 
 def draw(d):
@@ -318,6 +340,7 @@ def draw(d):
     for method in METHODS:
         fig_sections(d, method, secs, plt)
     fig_context(d, secs, plt)
+    fig_convergence(d, plt)
 
 
 def main():

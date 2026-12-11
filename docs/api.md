@@ -34,8 +34,12 @@ import cortical_bone_mapping_rs as cbm
 
 .. automethod:: Options.preset
 
+.. automethod:: Options.table1
+
 .. autoclass:: RefineOptions
    :no-members:
+
+.. automethod:: RefineOptions.preset
 
 .. autodata:: PARAM_NAMES
    :no-value:
@@ -76,6 +80,12 @@ import cortical_bone_mapping_rs as cbm
 .. autofunction:: voxelize
 .. autofunction:: mesh_section
 .. autofunction:: mesh_curvature
+```
+
+## Logging
+
+```{eval-rst}
+.. autofunction:: log_to
 ```
 
 ## The profile model

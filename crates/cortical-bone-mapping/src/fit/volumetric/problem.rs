@@ -300,9 +300,9 @@ impl<'a> VolumetricProblem<'a> {
                         .filter(|(fi, _)| ch.iter().any(|&(f, _)| f == *fi))
                         .map(|(_, g)| g)
                         .collect();
-                    smooth = smoothing_cost(op, &xs, &coefs, Some(&mut gs));
+                    smooth = smoothing_cost(op, &xs, &[], &coefs, Some(&mut gs));
                 } else {
-                    smooth = smoothing_cost(op, &xs, &coefs, None);
+                    smooth = smoothing_cost(op, &xs, &[], &coefs, None);
                 }
             }
         }

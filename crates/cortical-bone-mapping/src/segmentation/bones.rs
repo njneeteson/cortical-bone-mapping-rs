@@ -42,7 +42,7 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use ndarray::{s, Array3, ArrayView3, ArrayViewMut3, Zip};
+use ndarray::{s, Array3, ArrayView3, ArrayViewMut3, Axis, Zip};
 use rayon::prelude::*;
 
 use super::hull::slice_hulls;
@@ -372,14 +372,55 @@ fn closing(m: &Array3<bool>, d: &Array3<f32>, inv: [f64; 3], r: f64) -> Array3<b
     }
     s.end();
     let s = crate::stage!("closing: erosion");
-    let outside = filled.mapv(|b| !b);
-    // erosion: voxels farther than r from the outside (the image border
-    // counts as inside)
+    // erosion: voxels farther than r from the outside; beyond the image,
+    // inside only where the bone itself reaches the border (a cut)
+    let outside = with_border(&filled.mapv(|b| !b), m);
+    let (d0, d1, d2) = m.dim();
     let e = scaled_sq_distance(&outside, inv);
+    let e = e.slice(s![1..d0 + 1, 1..d1 + 1, 1..d2 + 1]);
     let mut c = e.mapv(|v| v > r2);
     Zip::from(&mut c).and(m).par_for_each(|c, &b| *c |= b);
     let out = outer_region(&c.mapv(|b| !b), true).mapv(|b| !b);
     s.end();
+    out
+}
+
+/// `outside` with a one-voxel shell around it, for an erosion that knows
+/// what lies beyond the image: the shell is outside, except next to the
+/// bone's cut section in each face (the pieces of the face's slice of the
+/// dilated, filled region, not `outside`, that hold some of the bone `m` in
+/// that face), where the bone is cut by the image and continues. A bone cut
+/// by the first or last slice keeps its cut ends, marrow and cortical gaps
+/// included; a bone that only comes close to a face (an image cropped
+/// tightly around it) is not held against it.
+fn with_border(outside: &Array3<bool>, m: &Array3<bool>) -> Array3<bool> {
+    let (d0, d1, d2) = outside.dim();
+    let mut out = Array3::from_elem((d0 + 2, d1 + 2, d2 + 2), true);
+    out.slice_mut(s![1..d0 + 1, 1..d1 + 1, 1..d2 + 1]).assign(outside);
+    let dims = [d0, d1, d2];
+    for (axis, &n) in dims.iter().enumerate() {
+        for (end, shell) in [(0, 0), (n - 1, n + 1)] {
+            let face = |a: &Array3<bool>| a.slice_axis(Axis(axis), (end..end + 1).into()).to_owned();
+            let region = face(outside).mapv(|b| !b);
+            let bone = face(m);
+            let (label, sizes) = super::morphology::label_components(&region, false);
+            let mut cut = vec![false; sizes.len()];
+            for (&l, &b) in label.iter().zip(bone.as_standard_layout().iter()) {
+                if b && l != 0 {
+                    cut[l as usize] = true;
+                }
+            }
+            let section = Array3::from_shape_vec(region.dim(), label.iter().map(|&l| cut[l as usize]).collect())
+                .expect("one label per voxel");
+            let mut target = out.slice_axis_mut(Axis(axis), (shell..shell + 1).into());
+            let mut inner = match axis {
+                0 => target.slice_mut(s![.., 1..d1 + 1, 1..d2 + 1]),
+                1 => target.slice_mut(s![1..d0 + 1, .., 1..d2 + 1]),
+                _ => target.slice_mut(s![1..d0 + 1, 1..d1 + 1, ..]),
+            };
+            Zip::from(&mut inner).and(&section).for_each(|o, &b| *o = !b);
+        }
+    }
     out
 }
 
@@ -472,5 +513,30 @@ mod crop_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_closing_keeps_cut_ends_and_lets_go_of_faces_the_bone_does_not_reach() {
+        // a hollow shaft along axis 0 (outer radius 10, wall 2 voxels), cut by
+        // the first and last slices, its outside 2 voxels from the low face
+        // of axis 2 (an image cropped tightly around the bone)
+        let (n0, n1, n2) = (20usize, 30usize, 26usize);
+        let (c1, c2) = (15.0, 12.0);
+        let labels = Array3::from_shape_fn((n0, n1, n2), |(_, j, k)| {
+            let r = ((j as f64 - c1).powi(2) + (k as f64 - c2).powi(2)).sqrt();
+            u16::from((8.0..=10.0).contains(&r))
+        });
+        let start = bone_hulls(labels.view(), [1.0; 3], None, Some(4.0));
+        let inside = |i: usize, j: usize, k: usize| start[[i, j, k]] == 1;
+        // the cut ends keep the whole section, marrow included
+        for i in [0, n0 - 1] {
+            assert!(
+                inside(i, 15, 12) && inside(i, 15, 3) && inside(i, 15, 21),
+                "end slice {i}"
+            );
+        }
+        // no face the bone does not reach is touched
+        let touches = |a: usize, at: usize| start.index_axis(Axis(a), at).iter().any(|&v| v == 1);
+        assert!(!touches(2, 0) && !touches(2, n2 - 1) && !touches(1, 0) && !touches(1, n1 - 1));
     }
 }

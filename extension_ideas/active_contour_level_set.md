@@ -8,13 +8,14 @@ Refinement today is a fixed-point iteration: fit the profile model (or the
 volumetric model) at every node of a fixed surface, move each node by a
 fraction of its fitted edge offset $m - t/2$, remesh, and fit again. It
 converges in practice, but nothing guarantees that it descends a single
-objective, and its convergence test is a heuristic on the displacements.
+objective, and its convergence test is a heuristic on the displacements
+(since 2026-12-08, on the direction of each vertex's last 8 moves).
 
 The same problem can be posed as a level-set active contour: the periosteal
 surface $\Gamma$ is the zero level of $\varphi$, evolving as
 
 $$
-\frac{\partial \varphi}{\partial \tau} + F\, |\nabla \varphi| = 0
+\frac{\partial \varphi}{\partial \tau} + F |\nabla \varphi| = 0
 $$
 
 with a normal speed $F$ derived from the cortical bone mapping model, so that
@@ -22,7 +23,7 @@ the surface flows down the model's misfit. Two forms:
 
 - **The shape derivative of the volumetric model's cost.** With the band's
   voxels assigned to the surface by closest point, the cost is
-  $E(\Gamma, \theta) = \tfrac12 \sum_x w(x)\, \big(I(x) - f(d_\Gamma(x); \theta)\big)^2$
+  $E(\Gamma, \theta) = \tfrac12 \sum_x w(x) \big(I(x) - f(d_\Gamma(x); \theta)\big)^2$
   plus the penalties, $d_\Gamma$ the signed distance to $\Gamma$ and
   $\theta$ the fields ($t$, densities, PSF). For fixed $\theta$, the speed
   $F = -\delta E / \delta \Gamma$ at a surface point is the derivative of the
@@ -36,7 +37,7 @@ the surface flows down the model's misfit. Two forms:
   a flow whose fixed points are the current method's.
 
 Regularisation enters as the standard terms: mean-curvature flow
-($F \mathrel{+}= \kappa H$, the length or area penalty of Chan & Vese), or the curvature
+(adding $\kappa H$ to $F$, the length or area penalty of Chan & Vese), or the curvature
 penalty we already have. A second, coupled level set for the endosteal surface
 with a thickness constraint is the coupled-surfaces construction of Zeng et
 al. (1999) for the cerebral cortex, here with $t$ from the model instead of a

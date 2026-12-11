@@ -35,6 +35,8 @@ use rayon::prelude::*;
 
 use super::penalty::{smoothing_cost, smoothing_product};
 use super::{Evaluation, Layout, Problem, Role, Smoothing, State};
+use crate::fit::spectral::kalman::Profile;
+use crate::fit::spectral::SpectralModel;
 use crate::model::{eval, eval_grad, Params, M, NPARAM, T};
 use crate::operators::CurvatureState;
 use crate::util::{det_sum, det_sum5, sym5, CHUNK};
@@ -131,10 +133,38 @@ impl<'a> Problem<'a> {
         p
     }
 
-    /// The residual weights scaled by `1/(N M)`.
+    /// The residual weights scaled by `1/(N M)` (spectral model: `1/(N M)`
+    /// on every sample with data, the covariance weighting them).
     fn scaled_weights(&self) -> Vec<f64> {
         let sc = 1.0 / (self.profiles.n as f64 * self.profiles.m as f64);
-        self.weights.iter().map(|g| g * sc).collect()
+        match self.spectral {
+            None => self.weights.iter().map(|g| g * sc).collect(),
+            Some(_) => self.weights.iter().map(|&g| if g > 0.0 { sc } else { 0.0 }).collect(),
+        }
+    }
+
+    /// Node `i`'s profile under the spectral model (`w` its scaled weights).
+    fn spectral_profile<'p>(&'p self, sm: &'p SpectralModel, p: &'p Params, w: &'p [f64], i: usize) -> Profile<'p> {
+        Profile {
+            x: self.x,
+            y: self.profiles.row(i),
+            w,
+            p,
+            rho_c: self.rho_c,
+            tex: sm.texture(i),
+            noise: &sm.noise,
+            gate: sm.gate,
+            pores: sm.pores.as_ref(),
+        }
+    }
+
+    /// The spectral data term's scale: the noise's long-run variance
+    /// `S∞ = Σ_h γ_h` over `N M`. With white noise and no texture the
+    /// term is the unweighted least squares; with correlated noise its weight
+    /// on the slowest variations (a constant offset) is still that of least
+    /// squares, so the penalties' weights keep their meaning.
+    fn spectral_scale(&self, sm: &SpectralModel) -> f64 {
+        sm.noise.long_run() / (self.profiles.n as f64 * self.profiles.m as f64)
     }
 
     /// Cost of `state` and, with `derivs`, its gradient and the data term's
@@ -179,6 +209,14 @@ impl<'a> Problem<'a> {
     /// The data cost alone.
     fn data_cost(&self, lay: &Layout, nf: &[Vec<f64>], scalars: &Params, w: &[f64]) -> f64 {
         let x = self.x;
+        if let Some(sm) = self.spectral {
+            let k = self.spectral_scale(sm);
+            return det_sum(lay.n, |i| {
+                let p = self.params_at(lay, nf, scalars, i);
+                let wr = self.profiles.row_weights(i, w);
+                k * self.spectral_profile(sm, &p, &wr, i).cost()
+            });
+        }
         det_sum(lay.n, |i| {
             let p = self.params_at(lay, nf, scalars, i);
             let y = self.profiles.row(i);
@@ -206,6 +244,19 @@ impl<'a> Problem<'a> {
                 for (k, (b, g)) in bc.iter_mut().zip(gc.iter_mut()).enumerate() {
                     let i = ci * CHUNK + k;
                     let p = self.params_at(lay, nf, scalars, i);
+                    if let Some(sm) = self.spectral {
+                        let wr = self.profiles.row_weights(i, w);
+                        let (c, gr, bl) = self.spectral_profile(sm, &p, &wr, i).terms();
+                        let s = self.spectral_scale(sm);
+                        total += s * c;
+                        for a in 0..NPARAM {
+                            g[a] = s * gr[a];
+                        }
+                        for q in 0..15 {
+                            b[q] = s * bl[q];
+                        }
+                        continue;
+                    }
                     let y = self.profiles.row(i);
                     let w = self.profiles.row_weights(i, w);
                     for j in 0..x.len() {
@@ -238,11 +289,12 @@ impl<'a> Problem<'a> {
         let ch = smoothed_channels(lay, sm);
         let xs: Vec<&[f64]> = ch.iter().map(|&(fi, _)| nf[fi].as_slice()).collect();
         let coefs: Vec<f64> = ch.iter().map(|&(_, c)| sm.coef[c]).collect();
+        let offsets: Vec<Option<&[f64]>> = ch.iter().map(|&(_, c)| sm.offsets[c]).collect();
         match gfield {
-            None => smoothing_cost(sm.op, &xs, &coefs, None),
+            None => smoothing_cost(sm.op, &xs, &offsets, &coefs, None),
             Some(gfield) => {
                 let mut grads = channel_refs(gfield, &ch);
-                smoothing_cost(sm.op, &xs, &coefs, Some(&mut grads))
+                smoothing_cost(sm.op, &xs, &offsets, &coefs, Some(&mut grads))
             }
         }
     }

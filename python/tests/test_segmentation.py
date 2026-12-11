@@ -86,15 +86,34 @@ def test_rho_c_modes(osteoporotic):
         cbm.cortical_bone_mapping(img, bp, rho_c="max", **CBM)
 
 
-def test_presets():
-    o = cbm.Options.preset("radius_tibia")
+def test_table1():
+    o = cbm.Options.table1("radius_tibia")
     assert (o.outside, o.inside, o.profile_smoothing, o.normal_constraint) == (5.0, 15.0, 3.0, "in_plane")
-    assert o.reg_neighbours == 500 and abs(o.reg_sigma - 32 * 0.0607) < 1e-3
-    k = cbm.Options.preset("knee", outside=1.0)
+    assert o.reg_neighbours == 500 and abs(o.reg_sigma - 32 * 0.0607) < 1e-3 and o.reg_absolute == 0.0
+    k = cbm.Options.table1("knee", outside=1.0)
     assert k.normal_constraint == "along_axis" and k.reg_neighbours == 1000 and k.outside == 1.0
     assert np.allclose(np.array(k.multigrid_spacings) / 0.0607, [256, 128, 64, 32, 16])
     with pytest.raises(ValueError):
+        cbm.Options.table1("ct_knee")
+
+
+def test_presets():
+    r = cbm.Options.preset("radius_tibia")
+    assert (r.inside, r.grid_step, r.reg_neighbours, r.reg_absolute, r.max_iterations) == (5.0, 4, None, 0.3, 300)
+    assert r.normal_constraint == "in_plane" and abs(r.reg_sigma - 25 * 0.0607) < 1e-9
+    k = cbm.Options.preset("knee", outside=1.0)
+    assert (k.normal_constraint, k.rho_c, k.outside) == ("none", "estimate", 1.0)
+    c = cbm.Options.preset("ct_knee", spacing=(0.6, 0.5, 0.5))
+    assert c.global_params == () and c.reg_absolute == 0.0 and c.spacing == (0.6, 0.5, 0.5)
+    assert not cbm.RefineOptions.preset("radius_tibia").freeze and not cbm.RefineOptions.preset("knee").freeze
+    assert cbm.RefineOptions.preset("ct_knee").freeze and cbm.RefineOptions().freeze
+    assert cbm.RefineOptions.preset("knee", refine_iterations=5).refine_iterations == 5
+    for p in ("radius_tibia", "knee", "ct_knee"):
+        cbm.Options.preset(p)._to_core()
+    with pytest.raises(ValueError):
         cbm.Options.preset("hip")
+    with pytest.raises(ValueError):
+        cbm.RefineOptions.preset("hip")
 
 
 def test_neighbour_phantom():

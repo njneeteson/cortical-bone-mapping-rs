@@ -10,26 +10,40 @@
 //! ```
 //!
 //! then recomputes normals, resamples the profiles and refits (warm-started,
-//! with `m` shifted by the move), until the RMS displacement falls below a
-//! tolerance. This is a damped fixed-point iteration `v ← v + α (F(v) − v)`
-//! whose fixed point is a surface on which every trusted fit puts the edge at
-//! the node (`m = t/2`): with `α = ½` the remaining displacement roughly halves
-//! each iteration, and damping prevents the oscillation that a full step can
-//! cause when the normals, and hence the profiles, change between iterations.
-//! The output is the refined periosteal surface and masks of the periosteal,
-//! endosteal and cortical regions.
+//! with `m` shifted by the move). This is a damped fixed-point iteration
+//! `v ← v + α (F(v) − v)` whose fixed point is a surface on which every
+//! trusted fit puts the edge at the node (`m = t/2`): with `α = ½` the
+//! remaining displacement roughly halves each iteration, and damping prevents
+//! the oscillation that a full step can cause when the normals, and hence the
+//! profiles, change between iterations. The output is the refined periosteal
+//! surface and masks of the periosteal, endosteal and cortical regions.
+//!
+//! **Convergence by direction** (`history`). Each vertex keeps its last few
+//! moves, as the surface made them. A vertex whose moves all point one way
+//! (and add up to more than a small floor) is still moving, however slowly:
+//! a slow drift is not convergence, so no threshold on the size of the moves
+//! is used. One whose moves change sign is settling about a position (the
+//! fits' scatter). Refinement has converged when a full solve, itself
+//! converged, leaves no region of radius `region_radius` mostly still moving.
+//! Where the moves decay steadily, the rest of the way is extrapolated
+//! (Aitken's Δ²) instead of taken in dozens of shrinking moves
+//! ([`RefineOptions::extrapolate`]). If for `stall_iterations` iterations
+//! neither the displacement nor the number of vertices still moving reaches a
+//! new low (and no region freezes), refinement stops as *stalled*, with a
+//! diagnosis of the profiles that miss the cortex (`diagnosis`).
 //!
 //! **Inexact inner fits.** While the surface still moves, a fit only needs
 //! the edges to a fraction of the next move: the global solve stops once its
 //! steps change the edges by less than `edge_ratio` × the last displacement
 //! (RMS), as an inexact Newton method stops its linear solves early. The
-//! initial fit and the final one are full solves: refinement has converged
-//! only when a full solve, itself converged, moves the surface by less than
-//! the tolerance, both overall and in every region of radius `region_radius`
-//! (an RMS over the whole surface can hide a small region that still moves).
-//! If the displacement stops decreasing (and no region converges) for
-//! `stall_iterations` iterations, refinement stops as *stalled*, with a
-//! diagnosis of the profiles that miss the cortex (`diagnosis`).
+//! initial fit and the final one are full solves.
+//!
+//! **Cut ends** (`padding`). The image's faces that cut the bone are left as
+//! they are: there the bone goes on beyond the image, its cap is not a
+//! surface, and the level set treats the face as open
+//! ([`crate::surface::levelset`]), so the cut end follows the bone's surface
+//! next to it. The other faces are padded with excluded voxels, so the
+//! surface can lie against the image's edge there without becoming a cap.
 //!
 //! **Scanner parameters.** The blur and the cortical density are held
 //! through a refinement pass and re-fitted between passes, with
@@ -63,14 +77,16 @@
 
 mod diagnosis;
 mod fill;
+mod history;
 mod motion;
 mod options;
+mod padding;
 mod scanner;
 mod state;
 
 pub use crate::result::cortical_masks;
 pub use diagnosis::trusted_fits;
-pub use options::{FreezeOptions, IterationStats, RefineOptions, RefineResult};
+pub use options::{FreezeOptions, IterationStats, RefineOptions, RefineResult, AXIAL_ENDS};
 pub use scanner::ScannerState;
 
 use std::time::Instant;
@@ -143,6 +159,38 @@ pub fn refine_segmentation_excluding<T: Voxel, U: Voxel, V: Voxel, W: Voxel>(
             "scanner_relaxation must be in (0, 1] and scanner_passes at least 1".into(),
         ));
     }
+    // room around a bone the image is cropped close to (`padding`)
+    let pad = padding::Padding::of(&mask, 2 * options.surface.grid_step.max(1) + 2, &refine.cut_faces);
+    if !pad.is_none() {
+        log::debug!("padding faces the bone is not cut by: {pad:?} voxels (no data, excluded)");
+        let dim = image.dim();
+        let sub = sub_mask.map(|s| pad.mask(&s));
+        let padded_options = pad.options(options);
+        let mut r = run(
+            pad.image(&image).view(),
+            pad.mask(&mask).view(),
+            sub.as_ref().map(|s| s.view()),
+            Some(pad.exclude(exclude.as_ref(), dim)),
+            &padded_options,
+            refine,
+        )?;
+        r.periosteal_mask = r.periosteal_mask.map(|a| pad.crop(a, dim));
+        r.endosteal_mask = r.endosteal_mask.map(|a| pad.crop(a, dim));
+        r.cortical_mask = r.cortical_mask.map(|a| pad.crop(a, dim));
+        return Ok(r);
+    }
+    run(image, mask, sub_mask, exclude, options, refine)
+}
+
+/// The refinement itself, on the (padded) image.
+fn run<T: Voxel, U: Voxel, V: Voxel>(
+    image: ArrayView3<T>,
+    mask: ArrayView3<U>,
+    sub_mask: Option<ArrayView3<V>>,
+    exclude: Option<Array3<bool>>,
+    options: &Options,
+    refine: &RefineOptions,
+) -> Result<RefineResult, Error> {
     let inputs = Inputs {
         image,
         sub_mask,
@@ -197,14 +245,13 @@ struct Inputs<'a, T: Voxel, V: Voxel> {
 struct Limits {
     alpha: f64,
     tol: f64,
-    region_tol: f64,
     region_radius: f64,
     max_move: f64,
 }
 
 impl Limits {
-    /// Defaults: tolerance a tenth of the smallest voxel spacing, the regional
-    /// tolerance twice that over a radius of 5 voxels, and a move capped at `α`
+    /// Defaults: tolerance a tenth of the smallest voxel spacing, regions of
+    /// a radius of 5 voxels, and a move capped at `α`
     /// times the longer sampling half-range (a fitted edge beyond the profile is
     /// not measured).
     fn new(options: &Options, refine: &RefineOptions) -> Self {
@@ -214,7 +261,6 @@ impl Limits {
         Limits {
             alpha: refine.relaxation,
             tol,
-            region_tol: refine.region_tolerance.unwrap_or(2.0 * tol),
             region_radius: refine.region_radius.unwrap_or(5.0 * max_spacing),
             max_move: refine
                 .max_step
@@ -245,6 +291,7 @@ struct End {
 struct Progress {
     best_rms: f64,
     best_moving: usize,
+    best_still_moving: usize,
     since_best: usize,
 }
 
@@ -301,12 +348,11 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
         let locked = locked_axes(&mesh, geom, dims.map(|v| v as f64));
         let pinned = locked.iter().map(|l| l.iter().any(|&b| b)).collect();
         log::debug!(
-            "surface: {} vertices, {} candidate nodes; tolerance {:.4} (regional {:.4} over {:.3}), \
+            "surface: {} vertices, {} candidate nodes; small move {:.4}, regions of radius {:.3}, \
              relaxation {}, largest move {:.3}",
             mesh.vertices.len(),
             keep.iter().filter(|&&k| k).count(),
             lim.tol,
-            lim.region_tol,
             lim.region_radius,
             lim.alpha,
             lim.max_move
@@ -363,6 +409,7 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             progress: Progress {
                 best_rms: f64::INFINITY,
                 best_moving: usize::MAX,
+                best_still_moving: usize::MAX,
                 since_best: 0,
             },
             history: Vec::new(),
@@ -410,9 +457,120 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
         let moving_fitted: Vec<usize> = (0..nv).filter(|&v| step.fitted[v] && !state.held[v]).collect();
         let outward = self.mesh.vertex_normals();
         let max_move = self.lim.max_move;
-        let s: Vec<f64> = (0..nv)
+        let mut s: Vec<f64> = (0..nv)
             .map(|v| (-dot(step.disp[v], outward[v])).clamp(-max_move, max_move))
             .collect();
+        // each vertex's recent moves of the surface (as made, not as asked
+        // for): which still move one way, and the rest of steadily decaying
+        // runs (`history`)
+        let floor = history::FLOOR * self.inp.options.geometry.min_spacing();
+        let moving: Vec<bool> = self.state.moves.iter().map(|m| m.moving(floor)).collect();
+        let radius = self.lim.region_radius;
+        // a region is judged over all its fitted vertices: held (frozen)
+        // ones have settled and count as not moving, so that a lone vertex
+        // among them is not a region on its own
+        let fitted: Vec<usize> = (0..nv).filter(|&v| step.fitted[v]).collect();
+        let moving_free: Vec<bool> = (0..nv).map(|v| moving[v] && !state.held[v]).collect();
+        let still = history::moving_in_regions(&self.mesh.vertices, &fitted, &moving_free, radius);
+        if !still.is_empty() && log::log_enabled!(log::Level::Debug) {
+            // where the surface still moves one way, and how far
+            let g = &self.inp.options.geometry;
+            let idx: Vec<[f64; 3]> = still.iter().map(|&v| g.to_index(self.mesh.vertices[v])).collect();
+            let range = |a: usize| {
+                idx.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| {
+                    (l.min(p[a]), h.max(p[a]))
+                })
+            };
+            let net: Vec<f64> = still
+                .iter()
+                .map(|&v| self.state.moves[v].net() / g.min_spacing())
+                .collect();
+            let out = net.iter().filter(|&&n| n < 0.0).count();
+            // the farthest movers: voxel index and net move
+            let mut order: Vec<usize> = (0..still.len()).collect();
+            order.sort_by(|&a, &b| net[b].abs().total_cmp(&net[a].abs()));
+            let top: Vec<String> = order
+                .iter()
+                .take(5)
+                .map(|&i| format!("{:.0?} {:.2}", idx[i], net[i]))
+                .collect();
+            log::trace!("still moving farthest: {}", top.join("; "));
+            if log::log_enabled!(log::Level::Trace) {
+                // every vertex still moving: voxel index and its moves
+                // (voxels, inward positive, oldest first)
+                let sp = g.min_spacing();
+                for (i, &v) in still.iter().enumerate() {
+                    let w: Vec<String> = self.state.moves[v]
+                        .window()
+                        .iter()
+                        .map(|d| format!("{:.3}", d / sp))
+                        .collect();
+                    log::trace!("still moving vertex {:.1?}: moves {}", idx[i], w.join(" "));
+                }
+            }
+            log::debug!(
+                "still moving: {} vertices, voxel index ranges {:.0?} {:.0?} {:.0?}; net move over the window                  {:.3}..{:.3} voxels ({out} outwards)",
+                still.len(),
+                range(0),
+                range(1),
+                range(2),
+                net.iter().cloned().fold(f64::INFINITY, f64::min),
+                net.iter().cloned().fold(f64::NEG_INFINITY, f64::max),
+            );
+        }
+        let still_moving = still.len();
+        if log::log_enabled!(log::Level::Debug) {
+            // where the fits ask for the largest moves
+            let g = &self.inp.options.geometry;
+            let top = moving_fitted.iter().map(|&v| s[v].abs()).fold(0.0, f64::max);
+            let big: Vec<usize> = moving_fitted
+                .iter()
+                .copied()
+                .filter(|&v| s[v].abs() >= 0.5 * top && top > 0.0)
+                .collect();
+            if !big.is_empty() {
+                let idx: Vec<[f64; 3]> = big.iter().map(|&v| g.to_index(self.mesh.vertices[v])).collect();
+                let mut z: Vec<i64> = idx.iter().map(|p| p[0].round() as i64).collect();
+                z.sort_unstable();
+                z.dedup();
+                let trusted_big = big.iter().filter(|&&v| !step.failed[v]).count();
+                log::debug!(
+                    "large moves (at least half the largest, {top:.3}): {} vertices ({trusted_big} trusted fits, {} outwards) on slices {z:?}, rows {:.0?}, columns {:.0?}",
+                    big.len(),
+                    big.iter().filter(|&&v| s[v] < 0.0).count(),
+                    idx.iter().map(|p| p[1]).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x))),
+                    idx.iter().map(|p| p[2]).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)))
+                );
+            }
+        }
+        let mut extrapolated = 0;
+        if self.inp.refine.extrapolate {
+            let remaining: Vec<Option<f64>> = (0..nv)
+                .map(|v| {
+                    if moving[v] {
+                        self.state.moves[v].remaining()
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let jumps = history::jumps(
+                &self.mesh.vertices,
+                &moving_fitted,
+                &moving,
+                &remaining,
+                &s,
+                radius,
+                max_move,
+            );
+            for v in 0..nv {
+                if jumps[v] != 0.0 {
+                    s[v] += jumps[v];
+                    extrapolated += 1;
+                }
+            }
+        }
+        let state = &self.state;
         let level_set = self.inp.refine.level_set;
         let mag = |v: usize| if level_set { s[v].abs() } else { norm(step.disp[v]) };
         let m2: Vec<f64> = moving_fitted.iter().map(|&v| mag(v).powi(2)).collect();
@@ -435,6 +593,13 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             fit_converged: !result.info.budget_exhausted,
             untrusted: fit_moving.iter().filter(|&&k| !trusted[k]).count(),
             max_regional_rms: regional,
+            fit_iterations: result.info.iterations,
+            spectral: result.info.spectral,
+            elapsed: self.t0.elapsed().as_secs_f64(),
+            flipped_voxels: 0,
+            mask_change: 0.0,
+            still_moving,
+            extrapolated,
         };
         self.clock.since("displacements", ts);
         self.report(&stats);
@@ -443,7 +608,7 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             stats,
             s,
             outward,
-            settled: rms < self.lim.tol && regional < self.lim.region_tol,
+            settled: still_moving == 0,
         }
     }
 
@@ -458,15 +623,15 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             String::new()
         };
         let line = format!(
-            "{}: {}: displacement RMS {:.3} max {:.3} regional {:.3} (tolerance {:.3} / {:.3}), \
-             mean thickness {:.3}, {} untrusted{moving_note}, {}, {:.1} s",
+            "{}: {}: displacement RMS {:.3} max {:.3} regional {:.3}, {} vertices still moving one way \
+             ({} extrapolated), mean thickness {:.3}, {} untrusted{moving_note}, {}, {:.1} s",
             self.tag,
             self.fit_kind,
             st.rms_displacement,
             st.max_displacement,
             st.max_regional_rms,
-            self.lim.tol,
-            self.lim.region_tol,
+            st.still_moving,
+            st.extrapolated,
             st.mean_thickness,
             st.untrusted,
             self.result.summary(),
@@ -479,17 +644,17 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
     }
 
     /// Converged (a full, converged fit that barely moves the surface), out
-    /// of moves, or stalled (no new low of the displacement and no region
-    /// converging for `stall_iterations` fits, unless the surface is already
-    /// settled and only awaits its verifying fit).
+    /// of moves, or stalled (for `stall_iterations` fits since the last full
+    /// fit no new low of the displacement, of the vertices still moving one
+    /// way, or of the nodes not frozen, unless the surface is already settled
+    /// and only awaits its verifying fit).
     fn should_stop(&mut self, m: &Measured, trusted: &[bool]) -> Option<End> {
-        let (st, lim, refine) = (&m.stats, &self.lim, self.inp.refine);
-        let (rms, regional, tol) = (st.rms_displacement, st.max_regional_rms, lim.tol);
+        let (st, refine) = (&m.stats, self.inp.refine);
+        let (rms, regional) = (st.rms_displacement, st.max_regional_rms);
         if self.last_full && st.fit_converged && m.settled {
             let message = format!(
-                "converged: a full fit moves the surface by {rms:.3} RMS (< {tol:.3}), \
-                 at most {regional:.3} RMS in any region (< {:.3})",
-                lim.region_tol
+                "converged: no region of the surface still moves one way (a full fit; last moves \
+                 {rms:.3} RMS, at most {regional:.3} RMS in any region)"
             );
             return Some(End {
                 converged: true,
@@ -499,8 +664,9 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
         }
         if self.moves >= refine.max_iterations {
             let message = format!(
-                "not converged after {} moves: the last fit moves the surface by {rms:.3} RMS (tolerance {tol:.3})",
-                self.moves
+                "not converged after {} moves: {} vertices still move one way (the last fit moves the \
+                 surface by {rms:.3} RMS)",
+                self.moves, st.still_moving
             );
             return Some(End {
                 converged: false,
@@ -509,16 +675,37 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             });
         }
         let p = &mut self.progress;
-        if rms < 0.95 * p.best_rms || st.moving_nodes < p.best_moving {
+        if self.last_full {
+            // a full fit (the first, or a verifying one that found the
+            // surface still moving): progress is measured from here
+            *p = Progress {
+                best_rms: rms,
+                best_moving: st.moving_nodes,
+                best_still_moving: st.still_moving,
+                since_best: 0,
+            };
+        } else if rms < 0.95 * p.best_rms || st.moving_nodes < p.best_moving || st.still_moving < p.best_still_moving {
             p.best_rms = p.best_rms.min(rms);
             p.best_moving = p.best_moving.min(st.moving_nodes);
+            p.best_still_moving = p.best_still_moving.min(st.still_moving);
             p.since_best = 0;
         } else {
             p.since_best += 1;
         }
-        if refine.stall_iterations > 0 && !m.settled && p.since_best >= refine.stall_iterations {
-            let (held, window) = (&self.state.held, refine.stall_iterations);
-            let message = stall_diagnosis(&self.result, trusted, held, self.inp.options, rms, tol, window);
+        // at least a window of moves: the count of vertices still moving one
+        // way cannot fall faster than the window turns over
+        let patience = refine.stall_iterations.max(history::WINDOW);
+        if refine.stall_iterations > 0 && !m.settled && p.since_best >= patience {
+            let (held, window) = (&self.state.held, patience);
+            let message = stall_diagnosis(
+                &self.result,
+                trusted,
+                held,
+                self.inp.options,
+                rms,
+                st.still_moving,
+                window,
+            );
             return Some(End {
                 converged: false,
                 stalled: true,
@@ -545,6 +732,7 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             let s = crate::stage!("level set: initialisation");
             let ls = initial_level_set(
                 &self.mesh,
+                &self.border,
                 [d0, d1, d2],
                 band,
                 self.lim.max_move,
@@ -556,24 +744,62 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
             self.clock.since("level set: initialisation", tl);
         } else if let Some(ls) = self.level_set.as_mut() {
             let tb = Instant::now();
-            ls.set_band(&self.mesh, band);
+            ls.set_band(&self.mesh, &self.border, band);
             self.clock.since("level set: band", tb);
         }
         if let Some(ls) = self.level_set.as_mut() {
             let mut stages = Vec::new();
-            let (e, map) = move_level_set(ls, &self.mesh, &m.outward, &m.s, self.inp.exclude.as_ref(), &mut stages);
+            // φ at the vertices before the move (not exactly 0: the level set
+            // is sampled between voxels and re-distanced to facets)
+            let phi_before: Vec<f64> = self.mesh.vertices.iter().map(|&p| ls.at(p)).collect();
+            let (e, map, flipped) = move_level_set(
+                ls,
+                &self.mesh,
+                &m.outward,
+                &m.s,
+                &self.border,
+                self.inp.exclude.as_ref(),
+                &mut stages,
+            );
+            let g = &options.geometry;
+            let voxel = g.spacing.iter().product::<f64>();
+            let change = flipped as f64 * voxel / (self.mesh.area().max(f64::MIN_POSITIVE) * g.min_spacing());
+            if let Some(h) = self.history.last_mut() {
+                h.flipped_voxels = flipped;
+                h.mask_change = change;
+            }
+            log::debug!(
+                "{}: move {}: {flipped} voxels changed side, mask change {change:.3} voxels",
+                self.tag,
+                self.moves + 1
+            );
             for (name, t) in stages {
                 add_timing(&mut self.clock.0, name, t);
             }
             if e.mesh.vertices.is_empty() {
                 return Err(Error::EmptyMask);
             }
+            // how far the surface moved at each old vertex: the change of φ
+            // there (inward positive; the same point before and after, so the
+            // sampling's and the faceting's offsets cancel), which each new
+            // vertex takes from its old vertex
+            let moved: Vec<f64> = self
+                .mesh
+                .vertices
+                .iter()
+                .zip(&phi_before)
+                .map(|(&p, &b)| ls.at(p) - b)
+                .collect();
             self.state = self.state.remap(&map);
+            for (i, &(j, _)) in map.iter().enumerate() {
+                self.state.moves[i].push(moved[j]);
+            }
             self.mesh = e.mesh;
             self.border = e.border;
             self.adj = self.mesh.adjacency();
             self.keep = candidate_nodes(&self.mesh, &self.border, self.inp.sub_mask.as_ref(), options);
         } else {
+            let before = self.mesh.vertices.clone();
             move_vertices(
                 &mut self.mesh,
                 &step.disp,
@@ -589,6 +815,11 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
                 let s = &options.surface;
                 self.mesh
                     .taubin_smooth(iterations, s.taubin_lambda, s.taubin_passband, Some(&pinned));
+            }
+            // how far each vertex moved, smoothing included, along its inward normal
+            for (v, mv) in self.state.moves.iter_mut().enumerate() {
+                let d = crate::util::sub(self.mesh.vertices[v], before[v]);
+                mv.push(-dot(d, m.outward[v]));
             }
         }
         self.clock.since("moves", tm);
@@ -707,6 +938,7 @@ impl<'a, T: Voxel, V: Voxel> Refinement<'a, T, V> {
         self.progress = Progress {
             best_rms: f64::INFINITY,
             best_moving: usize::MAX,
+            best_still_moving: usize::MAX,
             since_best: 0,
         };
         Ok(true)
@@ -827,6 +1059,7 @@ fn band_margin(grid_step: usize) -> f64 {
 /// `exclude` voxels kept outside.
 fn initial_level_set(
     mesh: &Mesh,
+    cap: &[bool],
     dims: [usize; 3],
     band: f64,
     max_move: f64,
@@ -835,7 +1068,15 @@ fn initial_level_set(
 ) -> LevelSet {
     let max_spacing = options.geometry.spacing.iter().cloned().fold(0.0, f64::max);
     let margin = options.sampling.outside + options.sampling.inside + max_move + LEVEL_SET_MARGIN * max_spacing;
-    let mut ls = LevelSet::from_mesh(mesh, dims, &options.geometry, margin, band, options.surface.grid_step);
+    let mut ls = LevelSet::from_mesh(
+        mesh,
+        cap,
+        dims,
+        &options.geometry,
+        margin,
+        band,
+        options.surface.grid_step,
+    );
     if let Some(e) = exclude {
         let mut changed = Array3::from_elem(ls.phi.dim(), false);
         ls.forbid(e, &mut changed);

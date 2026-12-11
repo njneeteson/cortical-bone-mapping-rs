@@ -1,5 +1,6 @@
-//! All options of the pipeline, the methods, and the published parameter
-//! presets (Table 1 of Neeteson & Boyd 2025).
+//! All options of the pipeline, the methods, the published parameters
+//! (Table 1 of Neeteson & Boyd 2025) and the presets for each site and
+//! scanner.
 
 use crate::error::Error;
 use crate::fit::profiles::NormalConstraint;
@@ -51,6 +52,9 @@ pub struct SamplingOptions {
     /// Sample spacing; `None` = the smallest voxel spacing.
     pub resolution: Option<f64>,
     /// 1D Gaussian smoothing of each profile (standard deviation in samples).
+    /// Not applied with the spectral profile model, whose covariance models
+    /// the noise's correlation (smoothing would distort the spectrum it
+    /// estimates).
     pub smoothing: f64,
     pub normal_constraint: NormalConstraint,
     /// Limit each profile's inside part to half the object's width along
@@ -133,6 +137,44 @@ pub struct ModelOptions {
     /// Weight of the smoothing of density fields relative to that of `m`
     /// and `t` (regularised method).
     pub density_smoothing: f64,
+    /// The data term of the global methods (regularised, multigrid): the
+    /// step model's least squares, or the spectral texture model's
+    /// likelihood (extension; [`crate::fit::spectral`]).
+    pub profile: ProfileModel,
+}
+
+/// The data term of the global methods.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ProfileModel {
+    /// The blurred three-level step with white noise: weighted least squares
+    /// (Treece et al. 2010; Neeteson & Boyd 2025).
+    #[default]
+    Step,
+    /// The step as the mean, the trabecular zone's variation about it (an
+    /// AR(2): an oscillation, a slowly wandering density, or both) and the
+    /// scanner's correlated noise (an AR(2)) as its covariance: the
+    /// Gaussian negative log-likelihood ([`crate::fit::spectral`]).
+    Spectral {
+        /// Where the texture is estimated: one for the scan, or one per node.
+        texture: TextureScope,
+        /// Model cortical pores: each cortical sample bone or pore, a hidden
+        /// Markov chain whose pores are deep, one-sided dips
+        /// ([`crate::fit::spectral::Pores`]). For a porous cortex (HR-pQCT
+        /// radius and tibia), where otherwise the fit ends the cortex at the
+        /// first large pore.
+        pores: bool,
+    },
+}
+
+/// Where the spectral model's texture is estimated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum TextureScope {
+    /// One texture for the whole scan.
+    #[default]
+    Scan,
+    /// One per node, pooled over its neighbours within the regularisation's
+    /// reach (`reg_sigma`, or the multigrid's finest spacing).
+    Node,
 }
 
 impl Default for ModelOptions {
@@ -148,6 +190,7 @@ impl Default for ModelOptions {
             sigma: SigmaMode::Free,
             global: [false, false, false, true, true],
             density_smoothing: 1.0,
+            profile: ProfileModel::Step,
         }
     }
 }
@@ -289,10 +332,11 @@ pub struct VolumetricOptions {
     pub sigma_xy: Option<f64>,
     pub sigma_z: AxialBlur,
     /// Smoothing of the density fields: weight `λ` (`κ = λ/N`; 0 = none),
-    /// Gaussian `σ_reg`, neighbours, and neighbour cut-off (× `σ_reg`).
+    /// Gaussian `σ_reg`, neighbours (`None` = every node within the
+    /// cut-off), and neighbour cut-off (× `σ_reg`).
     pub lambda: f64,
     pub sigma: f64,
-    pub neighbours: usize,
+    pub neighbours: Option<usize>,
     pub cutoff: f64,
     /// One global `ρs` and `ρb` instead of fields.
     pub global_densities: bool,
@@ -320,7 +364,7 @@ pub struct VolumetricOptions {
     pub adaptive_band: Option<f64>,
     /// Start every node from its own 1D (local) fit, and the PSF from those
     /// fits' blur, instead of from one model of all band voxels
-    /// ([`crate::fit::volumetric::start`]).
+    /// (`fit::volumetric::start`).
     pub init_from_local: bool,
 }
 
@@ -332,7 +376,7 @@ impl Default for VolumetricOptions {
             sigma_z: AxialBlur::Fit,
             lambda: 1.0,
             sigma: 1.9424,
-            neighbours: 500,
+            neighbours: Some(500),
             cutoff: 3.0,
             global_densities: false,
             edge_lambda: 1.0,
@@ -368,12 +412,24 @@ pub enum Method {
         lambda: f64,
         /// Regularisation Gaussian `σ_reg` (physical units).
         sigma: f64,
-        neighbours: usize,
+        /// The nearest nodes each node's smoothing averages over; `None` =
+        /// every node within `cutoff · σ_reg`, so that `σ_reg` sets the
+        /// reach at any node spacing.
+        neighbours: Option<usize>,
         /// Neighbours farther than `cutoff · σ_reg` are dropped (∞ = plain kNN).
         cutoff: f64,
         /// Start from the local fit instead of the global fit.
         init_from_local: bool,
         curvature: Option<CurvatureOptions>,
+        /// How far the smoothing of `m` measures the fitted surface's
+        /// position rather than its offset from the input surface, in
+        /// `[0, 1]` (ours; [`crate::fit::regularized`]): 0 is the paper's
+        /// penalty; above 0 the input surface's own bumps and dents are
+        /// penalised too, so a refinement converges to one balance of data and
+        /// smoothness rather than moving on wherever the data pull. Default
+        /// 0; 0.3 in the HR-pQCT presets (1 over-smoothed real bone shape on
+        /// the standard sites; 0.1 left a few vertices creeping).
+        absolute: f64,
     },
     /// The volumetric model: the profile model evaluated at every voxel of a
     /// band around the surface, with a global PSF, a curvature penalty on
@@ -403,10 +459,11 @@ impl Method {
         Method::Regularized {
             lambda: 1.0,
             sigma: 1.9424,
-            neighbours: 500,
+            neighbours: Some(500),
             cutoff: 3.0,
             init_from_local: false,
             curvature: None,
+            absolute: 0.0,
         }
     }
     /// Multigrid with the control-point spacings of Table 1 for `site`, in
@@ -433,7 +490,7 @@ impl Method {
     pub fn regularized_for(site: Site) -> Self {
         let mut m = Method::regularized();
         if let (Site::Knee, Method::Regularized { neighbours, .. }) = (site, &mut m) {
-            *neighbours = 1000;
+            *neighbours = Some(1000);
         }
         m
     }
@@ -527,8 +584,11 @@ fn validate_volumetric(v: &VolumetricOptions, o: &Options) -> Result<(), Error> 
     if v.adaptive_band.is_some_and(|c| !(c >= 1.0)) {
         return bad("adaptive_band must be at least 1");
     }
-    if v.lambda < 0.0 || !(v.edge_lambda >= 0.0) || !(v.sigma > 0.0) || v.neighbours == 0 || v.voxel_stride == 0 {
+    if v.lambda < 0.0 || !(v.edge_lambda >= 0.0) || !(v.sigma > 0.0) || v.neighbours == Some(0) || v.voxel_stride == 0 {
         return bad("volumetric needs lambda >= 0, sigma > 0, neighbours > 0, voxel_stride > 0");
+    }
+    if v.neighbours.is_none() && !v.cutoff.is_finite() {
+        return bad("every neighbour within the cut-off (neighbours None) needs a finite cut-off");
     }
     if let Some(c) = &v.curvature {
         validate_curvature(c)?;
@@ -539,7 +599,8 @@ fn validate_volumetric(v: &VolumetricOptions, o: &Options) -> Result<(), Error> 
     Ok(())
 }
 
-/// Anatomical sites with published parameter sets.
+/// The anatomical sites of Table 1 of Neeteson & Boyd (2025)
+/// ([`Options::table1`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Site {
     /// Distal radius and tibia (HR-pQCT): normals in the transverse plane.
@@ -549,7 +610,99 @@ pub enum Site {
     Knee,
 }
 
+/// Sites and scanners with presets: the settings that work there
+/// ([`Options::preset`], [`RefineOptions::preset`](crate::RefineOptions::preset)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preset {
+    /// HR-pQCT of the distal radius and tibia (the standard sites).
+    RadiusTibia,
+    /// HR-pQCT of the knee (proximal tibia and distal femur).
+    Knee,
+    /// Clinical CT of the knee.
+    CtKnee,
+}
+
 impl Options {
+    /// The settings that work for `preset`, with isotropic voxels of size
+    /// `voxel` (array axis 0 the scan axis) and the regularised method.
+    ///
+    /// HR-pQCT ([`Preset::RadiusTibia`], [`Preset::Knee`]): Table 1
+    /// ([`Options::table1`]) with profiles 5 mm inside (the cortex and
+    /// enough trabecular bone; 15 mm reaches through the bone), the surface
+    /// on every 4th voxel, `σ_reg` 25 voxels with every node within `3σ_reg`
+    /// as a neighbour, the absolute smoothing at 0.3 (without it refinement
+    /// creeps into narrow notches instead of converging) and no reliability
+    /// outputs. Radius and tibia: `ρc` fixed at 1000 mg HA/cm³ (the scanner
+    /// is calibrated, and the estimate came out 1090–1144) and up to 300
+    /// solver iterations (the tibia's full fits need about 270). Knee:
+    /// normals unconstrained (the whole periarticular surface, not only the
+    /// subchondral plate of Table 1) and `ρc` estimated.
+    ///
+    /// Clinical CT of the knee ([`Preset::CtKnee`]): profiles 4 mm out and
+    /// 8 mm in at 0.25 mm, 50 Taubin iterations, `ρc` estimated, every
+    /// parameter a field (the trabecular density varies from the epiphyses
+    /// to the diaphyseal marrow), guesses and bounds for a thick, blurred
+    /// cortex, and `σ_reg` 3 mm.
+    pub fn preset(preset: Preset, voxel: f64) -> Options {
+        match preset {
+            Preset::RadiusTibia | Preset::Knee => {
+                let knee = preset == Preset::Knee;
+                let mut o = Options::table1(if knee { Site::Knee } else { Site::RadiusTibia }, voxel);
+                o.sampling.inside = 5.0;
+                o.surface.grid_step = 4;
+                o.reliability = false;
+                o.method = Method::Regularized {
+                    lambda: 1.0,
+                    sigma: 25.0 * voxel,
+                    neighbours: None,
+                    cutoff: 3.0,
+                    init_from_local: false,
+                    curvature: None,
+                    absolute: 0.3,
+                };
+                if knee {
+                    o.sampling.normal_constraint = NormalConstraint::None;
+                    o.model.rho_c_mode = RhoCMode::Estimate;
+                } else {
+                    o.solver.max_iterations = 300;
+                }
+                o
+            }
+            Preset::CtKnee => Options {
+                geometry: Geometry::new([voxel; 3]),
+                surface: SurfaceOptions {
+                    taubin_iterations: 50,
+                    taubin_passband: 0.1,
+                    ..Default::default()
+                },
+                sampling: SamplingOptions {
+                    outside: 4.0,
+                    inside: 8.0,
+                    resolution: Some(0.25),
+                    ..Default::default()
+                },
+                model: ModelOptions {
+                    rho_c_mode: RhoCMode::Estimate,
+                    init: [0.0, 2.0, 0.5, 0.0, 100.0],
+                    lower: [-4.0, 0.05, 0.05, -300.0, -300.0],
+                    upper: [8.0, 8.0, 2.0, 400.0, 1200.0],
+                    global: [false; NPARAM],
+                    ..Default::default()
+                },
+                method: Method::Regularized {
+                    lambda: 1.0,
+                    sigma: 3.0,
+                    neighbours: Some(500),
+                    cutoff: 3.0,
+                    init_from_local: false,
+                    curvature: None,
+                    absolute: 0.0,
+                },
+                ..Default::default()
+            },
+        }
+    }
+
     /// The parameters of Table 1 of Neeteson & Boyd (2025) for `site`, with
     /// isotropic voxels of size `voxel` and the regularised method. Array
     /// axis 0 is taken as the scan (axial) direction.
@@ -558,7 +711,7 @@ impl Options {
     /// 5 mm outside and 15 mm inside at the voxel size; profile smoothing σ = 3
     /// samples; model guesses and bounds as [`ModelOptions::default`]. The
     /// optimiser tolerances of Table 1 belong to L-BFGS-B and are not used.
-    pub fn preset(site: Site, voxel: f64) -> Options {
+    pub fn table1(site: Site, voxel: f64) -> Options {
         let (passband, constraint) = match site {
             Site::RadiusTibia => (0.1, NormalConstraint::InPlane(0)),
             Site::Knee => (0.01, NormalConstraint::AlongAxis(0)),
@@ -614,6 +767,11 @@ impl Options {
         if o.surface.grid_step > 1 && o.surface.mask_smoothing > 0.0 {
             return bad("grid_step > 1 extracts the surface from the mask's signed distance; set mask_smoothing to 0");
         }
+        if matches!(o.model.profile, ProfileModel::Spectral { .. })
+            && !matches!(o.method, Method::Regularized { .. } | Method::Multigrid { .. })
+        {
+            return bad("the spectral profile model needs a global method (regularized or multigrid)");
+        }
         for c in 0..NPARAM {
             if !(o.model.lower[c] <= o.model.upper[c]) {
                 return bad("lower bounds must not exceed upper bounds");
@@ -634,11 +792,19 @@ impl Options {
                 lambda,
                 sigma,
                 neighbours,
+                cutoff,
                 curvature,
+                absolute,
                 ..
             } => {
-                if *lambda < 0.0 || !(*sigma > 0.0) || *neighbours == 0 {
+                if *lambda < 0.0 || !(*sigma > 0.0) || *neighbours == Some(0) {
                     return bad("regularized needs lambda >= 0, sigma > 0, neighbours > 0");
+                }
+                if neighbours.is_none() && !cutoff.is_finite() {
+                    return bad("every neighbour within the cut-off (neighbours None) needs a finite cut-off");
+                }
+                if !(0.0..=1.0).contains(absolute) {
+                    return bad("the absolute smoothing must be in [0, 1]");
                 }
                 if let Some(c) = curvature.as_ref() {
                     validate_curvature(c)?;

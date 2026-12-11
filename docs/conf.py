@@ -36,8 +36,9 @@ exclude_patterns = ["_build", "scripts", "results", "Thumbs.db", ".DS_Store"]
 
 myst_enable_extensions = ["colon_fence", "dollarmath", "deflist"]
 myst_heading_anchors = 3
-# ```mermaid fences render as diagrams here and on GitHub
-myst_fence_as_directive = ["mermaid"]
+# ```mermaid fences render as diagrams, and ```math fences as display math
+# (GitHub leaves their contents alone, so a matrix's \ survives), here and on GitHub
+myst_fence_as_directive = ["mermaid", "math"]
 
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"

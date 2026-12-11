@@ -8,7 +8,7 @@ fn many_vector_products_match_single_ones_bitwise() {
     let pts: Vec<V3> = (0..20000)
         .map(|_| [rng.uniform() * 50.0, rng.uniform() * 50.0, rng.uniform() * 5.0])
         .collect();
-    let op = SmoothingOperator::new(&Neighbours::euclidean(&pts), 40, 2.0, 3.0);
+    let op = SmoothingOperator::new(&Neighbours::euclidean(&pts), Some(40), 2.0, 3.0);
     let xs: Vec<Vec<f64>> = (0..3)
         .map(|_| {
             (0..pts.len())
@@ -216,7 +216,7 @@ fn variation_mode_ignores_spheres_and_parallel_surfaces_but_not_bumps() {
 #[test]
 fn smoothing_operator_annihilates_constants() {
     let pts = grid_points(20, 0.1);
-    let w = SmoothingOperator::new(&Neighbours::euclidean(&pts), 12, 0.2, f64::INFINITY);
+    let w = SmoothingOperator::new(&Neighbours::euclidean(&pts), Some(12), 0.2, f64::INFINITY);
     let mut out = vec![0.0; pts.len()];
     w.apply(&vec![3.0; pts.len()], &mut out);
     assert!(out.iter().all(|v| v.abs() < 1e-6));
@@ -232,8 +232,28 @@ fn smoothing_operator_annihilates_constants() {
     let r: f64 = wty.iter().zip(&x).map(|(a, b)| a * b).sum();
     assert!((l - r).abs() < 1e-5 * l.abs().max(1.0));
     // radius cut-off keeps at least one neighbour
-    let w2 = SmoothingOperator::new(&Neighbours::euclidean(&pts), 12, 0.01, 1.0);
+    let w2 = SmoothingOperator::new(&Neighbours::euclidean(&pts), Some(12), 0.01, 1.0);
     assert!((0..pts.len()).all(|i| w2.rows.offsets[i + 1] > w2.rows.offsets[i]));
+    let w3 = SmoothingOperator::new(&Neighbours::euclidean(&pts), None, 0.01, 1.0);
+    assert_eq!(w3.rows.offsets, w2.rows.offsets);
+    // every neighbour within the cut-off: the same rows as enough nearest ones
+    let all = SmoothingOperator::new(&Neighbours::euclidean(&pts), None, 0.1, 3.0);
+    let many = SmoothingOperator::new(&Neighbours::euclidean(&pts), Some(pts.len()), 0.1, 3.0);
+    assert_eq!(all.rows.offsets, many.rows.offsets);
+    for i in 0..pts.len() {
+        let row = |w: &SmoothingOperator| {
+            let r = w.rows.offsets[i]..w.rows.offsets[i + 1];
+            let mut e: Vec<(u32, f32)> = w.rows.cols[r.clone()]
+                .iter()
+                .copied()
+                .zip(w.rows.vals[r].iter().copied())
+                .collect();
+            e.sort_by_key(|x| x.0);
+            e
+        };
+        let (a, b) = (row(&all), row(&many));
+        assert!(a.iter().zip(&b).all(|(x, y)| x.0 == y.0 && (x.1 - y.1).abs() < 1e-6));
+    }
 }
 
 /// Two parallel square plates (grid meshes) 0.05 apart: close in space, but
@@ -275,8 +295,8 @@ fn surface_neighbourhoods_do_not_couple_separate_surfaces() {
         (0..mesh.vertices.len())
             .any(|i| (op.rows.offsets[i]..op.rows.offsets[i + 1]).any(|e| side(op.rows.cols[e] as usize) != side(i)))
     };
-    let euclid = SmoothingOperator::new(&Neighbours::new(&mesh, Distance::Euclidean), 12, 0.3, 3.0);
-    let surface = SmoothingOperator::new(&Neighbours::new(&mesh, Distance::Surface), 12, 0.3, 3.0);
+    let euclid = SmoothingOperator::new(&Neighbours::new(&mesh, Distance::Euclidean), Some(12), 0.3, 3.0);
+    let surface = SmoothingOperator::new(&Neighbours::new(&mesh, Distance::Surface), Some(12), 0.3, 3.0);
     assert!(crosses(&euclid), "Euclidean neighbours reach the other plate");
     assert!(!crosses(&surface), "surface neighbours stay on their plate");
     // control points: each plate is covered by its own

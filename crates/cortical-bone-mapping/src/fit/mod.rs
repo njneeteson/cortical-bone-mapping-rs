@@ -38,13 +38,14 @@ pub mod multigrid;
 pub mod profiles;
 pub mod psf;
 pub mod regularized;
+pub mod spectral;
 pub mod volumetric;
 
 use ndarray::ArrayView3;
 
 use crate::error::Error;
 use crate::model::{eval, residual_weights, Params, NPARAM, RHO_B, RHO_S, SIGMA};
-use crate::options::{Method, Options, SigmaMode};
+use crate::options::{Method, Options, ProfileModel, RhoCMode, SigmaMode, TextureScope};
 use crate::result::{CbmResult, FitInfo};
 use crate::surface::mesh::Mesh;
 use crate::units::{Intensity, IntensityContrast};
@@ -87,6 +88,12 @@ pub struct FitConstraints<'a> {
     /// errors, data shares; the residuals are still computed): refinement's
     /// intermediate fits, whose outputs only move the surface.
     pub skip_reliability: bool,
+    /// The spectral profile model's noise and texture to hold instead of
+    /// estimating them (refinement, within a pass): one texture for the
+    /// scan is held as it is; with one per node (whose nodes change with
+    /// the surface) the noise and the gate are held and the textures are
+    /// re-estimated with them.
+    pub spectral: Option<&'a spectral::SpectralModel>,
 }
 
 /// The sampled data every method fits.
@@ -101,6 +108,9 @@ pub(crate) struct Data<'a> {
     pub options: &'a Options,
     /// Settings of the method's global solves.
     pub solver: global::Settings,
+    /// The spectral profile model of the global methods' data term
+    /// ([`ProfileModel::Spectral`](crate::options::ProfileModel::Spectral)).
+    pub spectral: Option<&'a spectral::SpectralModel>,
 }
 
 /// The fitted nodes: the sub-mesh of the surface, and inward sampling
@@ -120,6 +130,9 @@ pub(crate) struct Start<'a> {
     pub sigma_fixed: Option<&'a [f64]>,
     /// Nodes held at their start (boundary conditions).
     pub held: Option<&'a [bool]>,
+    /// The node starts are a warm start (a previous fit, e.g. refinement's),
+    /// not only the global model.
+    pub warm: bool,
 }
 
 /// The contrast of the cortex against soft tissue, `ρc − ρs` (`ρs` from the
@@ -223,7 +236,15 @@ pub fn fit_surface_constrained<T: Voxel>(
     let points = sub.vertices.clone();
     let (mut profiles, x) = sample_profiles(image, &surface, &points, &normals, constraints.exclude, o);
     let weights = residual_weights(&x, o.model.residual_boost);
-    let (rho_c, rho_c_node) = density::cortical_density(&mut profiles, &x, &weights, constraints.rho_c, o)?;
+    // the density is measured as the options sample the profiles, whatever
+    // the profile model (the spectral model fits them unsmoothed)
+    let needs_density = constraints.rho_c.is_none() && !matches!(o.model.rho_c_mode, RhoCMode::Fixed);
+    let measure =
+        (needs_density && matches!(o.model.profile, ProfileModel::Spectral { .. }) && o.sampling.smoothing > 0.0)
+            .then(|| profiles.smoothed(o.sampling.smoothing));
+    let (rho_c, rho_c_node) =
+        density::cortical_density(&mut profiles, measure.as_ref(), &x, &weights, constraints.rho_c, o)?;
+    drop(measure);
     timings.push((
         "sampling".to_string(),
         crate::done!(
@@ -244,6 +265,7 @@ pub fn fit_surface_constrained<T: Voxel>(
             edge_tol: constraints.edge_tol,
             ..global_settings(o)
         },
+        spectral: None,
     };
     let mut info = FitInfo {
         method: o.method.name().to_string(),
@@ -286,6 +308,7 @@ pub fn fit_surface_constrained<T: Voxel>(
         nodes: starts(&global_params, sigma_fixed.as_deref()),
         sigma_fixed: sigma_fixed.as_deref(),
         held: held.as_deref(),
+        warm: warm_start.is_some(),
     };
     let nodes = Nodes {
         mesh: &sub,
@@ -310,6 +333,7 @@ pub fn fit_surface_constrained<T: Voxel>(
     }
     timings.append(&mut info.timings);
     info.timings = timings;
+    let reach = profiles.reach(&x);
     Ok(CbmResult {
         surface,
         vertex_ids,
@@ -320,6 +344,7 @@ pub fn fit_surface_constrained<T: Voxel>(
         residual,
         rho_c,
         rho_c_node,
+        reach,
         global_params,
         psf,
         info,
@@ -358,7 +383,21 @@ fn sample_profiles<T: Voxel>(
     let geom = &o.geometry;
     let resolution = o.sampling.resolution.unwrap_or_else(|| geom.min_spacing());
     let line = SampleLine::new(o.sampling.outside, o.sampling.inside, resolution);
-    let mut profiles = Profiles::sample(image, geom, points, normals, &line, o.sampling.smoothing);
+    // the spectral model's covariance models the noise's correlation:
+    // smoothing would only distort the spectrum it estimates
+    let smoothing = match o.model.profile {
+        ProfileModel::Spectral { .. } => 0.0,
+        ProfileModel::Step => o.sampling.smoothing,
+    };
+    if smoothing != o.sampling.smoothing {
+        log::debug!(
+            "profile smoothing {} not applied: the spectral model's covariance models the noise",
+            o.sampling.smoothing
+        );
+    }
+    let mut profiles = Profiles::sample(image, geom, points, normals, &line, smoothing);
+    let (d0, d1, d2) = image.dim();
+    profiles.outside_image([d0, d1, d2], geom, points, normals, &line);
     if let Some(ex) = exclude {
         profiles.exclude(&ex, geom, points, normals, &line);
     }
@@ -436,11 +475,9 @@ fn fit_method(
     info: &mut FitInfo,
     timings: &mut Vec<(String, f64)>,
 ) -> Vec<Params> {
-    let mut params = match &data.options.method {
-        Method::Local => local::fit_nodes(data, start, info),
-        Method::Multigrid { .. } => multigrid::fit(data, nodes, start, info),
-        Method::Regularized { .. } => regularized::fit(data, nodes, start, constraints, info, timings),
-        Method::Volumetric(_) => unreachable!("the volumetric model does not fit profiles"),
+    let mut params = match data.options.model.profile {
+        ProfileModel::Spectral { .. } => fit_spectral(data, nodes, start, constraints, info, timings),
+        ProfileModel::Step => fit_with(data, nodes, start, constraints, info, timings),
     };
     if let Some(held) = start.held {
         for (k, &h) in held.iter().enumerate() {
@@ -450,6 +487,191 @@ fn fit_method(
         }
     }
     params
+}
+
+/// Fit with the chosen method and `data`'s data term.
+fn fit_with(
+    data: &Data,
+    nodes: &Nodes,
+    start: &Start,
+    constraints: &FitConstraints,
+    info: &mut FitInfo,
+    timings: &mut Vec<(String, f64)>,
+) -> Vec<Params> {
+    match &data.options.method {
+        Method::Local => local::fit_nodes(data, start, info),
+        Method::Multigrid { .. } => multigrid::fit(data, nodes, start, info),
+        Method::Regularized { .. } => regularized::fit(data, nodes, start, constraints, info, timings),
+        Method::Volumetric(_) => unreachable!("the volumetric model does not fit profiles"),
+    }
+}
+
+/// The spectral profile model ([`ProfileModel::Spectral`]): the noise and
+/// the texture are estimated from the residuals of a fit per node, then the
+/// spectral fit starts from that fit. Without a warm start, the step model
+/// is fitted first for this (a global start's residuals would hold whole
+/// cortices where its single thickness is wrong, and the texture estimated
+/// from them is that misfit, large and slow enough to explain a cortex); a
+/// warm start (refinement's previous fit) already is one. The step fit is a
+/// means to the estimate: its solves do not count in `info` (its time does).
+fn fit_spectral(
+    data: &Data,
+    nodes: &Nodes,
+    start: &Start,
+    constraints: &FitConstraints,
+    info: &mut FitInfo,
+    timings: &mut Vec<(String, f64)>,
+) -> Vec<Params> {
+    let per_node = if start.warm {
+        start.nodes.clone()
+    } else {
+        let st = crate::stage!("step fit (for the spectral model)");
+        let mut pre = FitInfo::default();
+        let mut pre_timings = Vec::new();
+        let step = fit_with(data, nodes, start, constraints, &mut pre, &mut pre_timings);
+        timings.extend(pre_timings.into_iter().map(|(k, t)| (format!("step fit: {k}"), t)));
+        timings.extend(pre.timings.into_iter().map(|(k, t)| (format!("step fit: {k}"), t)));
+        timings.push(("step fit".to_string(), st.end()));
+        step
+    };
+    // the per-node fit as the start, with its global values (one per node)
+    // as the median over the free nodes
+    let roles = base_roles(data.options);
+    let mut global = start.global;
+    for c in 0..NPARAM {
+        if roles[c] == global::Role::Global {
+            let free: Vec<f64> = (0..per_node.len())
+                .filter(|&k| !start.held.is_some_and(|h| h[k]))
+                .map(|k| per_node[k][c])
+                .collect();
+            if !free.is_empty() {
+                global[c] = crate::util::median(&free);
+            }
+        }
+    }
+    let from_step = Start {
+        global,
+        nodes: per_node,
+        sigma_fixed: start.sigma_fixed,
+        held: start.held,
+        warm: true,
+    };
+    let fresh = !constraints.spectral.is_some_and(|h| h.textures.len() == 1);
+    let mut model = spectral_model(data, nodes, &from_step, constraints.spectral, timings);
+    let step = data.x.get(1).map_or(1.0, |b| b - data.x[0]);
+    let fit = |model: &spectral::SpectralModel, start: &Start, info: &mut FitInfo, timings: &mut Vec<(String, f64)>| {
+        let sm_data = Data {
+            spectral: Some(model),
+            ..*data
+        };
+        fit_with(&sm_data, nodes, start, constraints, info, timings)
+    };
+    let mut params = fit(&model, &from_step, info, timings);
+    // cortical pores: estimated from the step fit's cortex, which ends at
+    // the first large pore, so too few; re-estimated from each fit with
+    // pores until they settle (a freshly estimated model only)
+    if fresh && model.pores.is_some() {
+        for round in 1..=PORE_ROUNDS {
+            let fits = spectral::Fits {
+                profiles: data.profiles,
+                x: data.x,
+                w: data.weights,
+                starts: &params,
+                rho_c: data.rho_c,
+            };
+            let new = spectral::estimate_pores(&fits);
+            let rel = |a: f64, b: f64| (a - b).abs() / a.abs().max(b.abs()).max(f64::MIN_POSITIVE);
+            let changed = match (model.pores, new) {
+                (Some(a), Some(b)) => {
+                    rel(a.fraction, b.fraction) > PORE_TOLERANCE || rel(a.length, b.length) > PORE_TOLERANCE
+                }
+                (None, None) => false,
+                _ => true,
+            };
+            log::debug!(
+                "spectral model, pore round {round}: {:.4} of the cortex, length {:.4}{}",
+                new.map_or(0.0, |p| p.fraction),
+                new.map_or(0.0, |p| p.length * step),
+                if changed { "" } else { " (settled)" }
+            );
+            if !changed {
+                break;
+            }
+            model.pores = new;
+            let warm = Start {
+                nodes: params.clone(),
+                ..from_step
+            };
+            let st = crate::stage!("spectral fit, pores re-estimated");
+            params = fit(&model, &warm, info, timings);
+            timings.push((format!("spectral fit, pore round {round}"), st.end()));
+            if model.pores.is_none() {
+                break;
+            }
+        }
+    }
+    info.spectral = Some(model.info(step));
+    info.spectral_model = Some(model);
+    params
+}
+
+/// Most re-estimates of the cortical pores within a fit, and the relative
+/// change in their fraction and length below which they have settled.
+const PORE_ROUNDS: usize = 5;
+const PORE_TOLERANCE: f64 = 0.05;
+
+/// The spectral model of a global method's data term, estimated from the
+/// residuals of `start` (the step model's fit): per scan, or per node pooled
+/// over the regularisation's reach (`reg_sigma`, or the multigrid's finest
+/// spacing).
+fn spectral_model(
+    data: &Data,
+    nodes: &Nodes,
+    start: &Start,
+    held: Option<&spectral::SpectralModel>,
+    timings: &mut Vec<(String, f64)>,
+) -> spectral::SpectralModel {
+    let o = data.options;
+    if let Some(h) = held.filter(|h| h.textures.len() == 1) {
+        log::debug!("spectral model held");
+        return h.clone();
+    }
+    let (texture, pores) = match o.model.profile {
+        ProfileModel::Spectral { texture, pores } => (texture, pores),
+        ProfileModel::Step => (TextureScope::Scan, false),
+    };
+    let st = crate::stage!("spectral model");
+    let near;
+    let pool = match texture {
+        TextureScope::Scan => None,
+        TextureScope::Node => {
+            let sigma = match &o.method {
+                Method::Regularized { sigma, .. } => *sigma,
+                Method::Multigrid { spacings, .. } => spacings.last().copied().unwrap_or(1.0),
+                _ => 1.0,
+            };
+            near = crate::operators::Neighbours::new(nodes.mesh, o.distance());
+            Some((&near, sigma))
+        }
+    };
+    // the gate's width: the median blur of the step's fit (or held)
+    let gate = held.map_or_else(
+        || {
+            let sigmas: Vec<f64> = start.nodes.iter().map(|p| p[SIGMA].abs()).collect();
+            crate::util::median(&sigmas).max(1e-6)
+        },
+        |h| h.gate,
+    );
+    let fits = spectral::Fits {
+        profiles: data.profiles,
+        x: data.x,
+        w: data.weights,
+        starts: &start.nodes,
+        rho_c: data.rho_c,
+    };
+    let model = spectral::estimate(&fits, pool, gate, held.map(|h| h.noise), pores);
+    timings.push(("spectral model".to_string(), st.end()));
+    model
 }
 
 /// Densities, residuals (and kept profiles) fitted at the common `ρc`,

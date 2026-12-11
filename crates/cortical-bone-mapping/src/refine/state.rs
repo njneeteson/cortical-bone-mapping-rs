@@ -45,6 +45,8 @@ pub(super) struct NodeState {
     pub near_motion: Vec<f64>,
     /// Held fixed in the current fit (a frozen node next to moving ones).
     pub held: Vec<bool>,
+    /// The latest moves (convergence by direction, extrapolation).
+    pub moves: Vec<super::history::Moves>,
 }
 
 impl NodeState {
@@ -57,6 +59,7 @@ impl NodeState {
             frozen: vec![false; n],
             near_motion: vec![0.0; n],
             held: vec![false; n],
+            moves: vec![Default::default(); n],
         }
     }
 
@@ -79,6 +82,7 @@ impl NodeState {
             frozen: map.iter().map(|&(j, _)| self.frozen[j]).collect(),
             near_motion: map.iter().map(|&(j, _)| self.near_motion[j]).collect(),
             held: vec![false; map.len()],
+            moves: map.iter().map(|&(j, _)| self.moves[j]).collect(),
         }
     }
 }

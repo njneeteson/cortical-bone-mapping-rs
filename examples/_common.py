@@ -117,9 +117,10 @@ def write_json(path: Path, prov: dict, data: dict) -> None:
 
 # ------------------------------------------------------------------ figures
 
-METHODS = ("local", "multigrid", "regularized", "volumetric")
+METHODS = ("local", "multigrid", "regularized", "spectral", "volumetric")
 LABELS = {"local": "local (no regularisation)", "multigrid": "multigrid", "regularized": "regularised",
-          "volumetric": "volumetric"}
+          "volumetric": "volumetric",
+          "spectral": "spectral (regularised)"}
 TRUTH, START, PERI, ENDO = "#33dd33", "#ffd400", "#ff3b30", "#33c8ff"
 BONE_COLOURS = {"femur": "#4c9be8", "tibia": "#f08a24", "patella": "#3fbf5f", "fibula": "#e8434f"}
 DPI = 110

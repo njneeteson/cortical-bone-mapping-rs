@@ -19,7 +19,34 @@ METHODS = {
                                 curvature_scale="cotangent", curvature_weight=0.1),
     # a shaft: every normal is in-plane, so the axial blur is not identified
     "volumetric": dict(method="volumetric", vol_sigma_z="tied"),
+    # the spectral profile model (extension) in the global methods
+    "spectral": dict(method="regularized", reg_neighbours=64, reg_sigma=1.0, profile_model="spectral"),
+    "spectral-node": dict(method="regularized", reg_neighbours=64, reg_sigma=1.0, profile_model="spectral",
+                          spectral_texture="node"),
+    "spectral-curvature": dict(method="regularized", reg_neighbours=64, reg_sigma=1.0, profile_model="spectral",
+                               curvature="change"),
+    "spectral-multigrid": dict(method="multigrid", multigrid_spacings=(4.0, 2.0, 1.0), profile_model="spectral"),
+    # cortical pores modelled (a solid cortex here: harmless)
+    "spectral-pores": dict(method="regularized", reg_neighbours=64, reg_sigma=1.0, profile_model="spectral",
+                           spectral_pores=True),
 }
+
+
+def test_spectral_estimates_are_reported(cylinder):
+    ph, image, mask = cylinder
+    r = cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, **METHODS["spectral"])
+    s = r.info["spectral"]
+    assert s["per_node"] is False
+    assert s["noise_sd"] > 0 and -1 < s["noise_correlation"] < 1 and s["noise_length"] >= 0
+    assert 0 <= s["texture_fraction"] <= 1
+    assert {"texture_period", "texture_regularity", "texture_length", "texture_sd", "texture_cortex"} <= s.keys()
+    assert s["pore_fraction"] == 0 and s["pore_length"] == 0  # pores not modelled
+    p = cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, **METHODS["spectral-pores"]).info["spectral"]
+    assert 0 <= p["pore_fraction"] <= 0.5 and p["pore_length"] >= 0 and p["pore_depth"] >= 0
+    step = cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, **METHODS["regularized"])
+    assert "spectral" not in step.info
+    with pytest.raises(ValueError):
+        cbm.cortical_bone_mapping(image, mask, ph.spacing, **CYL_OPTS, method="local", profile_model="spectral")
 
 
 @pytest.mark.parametrize("name", METHODS)
@@ -91,11 +118,27 @@ def test_refinement_snaps_bad_segmentation():
                                  reg_neighbours=64, reg_sigma=1.0, keep_history=True)
     assert rr.converged
     assert dice(bad, truth) < 0.92 < 0.995 < dice(rr.periosteal_mask, truth)
-    rms = [h["rms_displacement"] for h in rr.history]
-    assert all(b < a for a, b in zip(rms, rms[1:]))
+    # while the moves are above the fits' scatter (a tenth of a voxel) they
+    # shrink every step, but for an extrapolated jump to where they lead (here
+    # the decay settles before a jump is needed: its rest is within the
+    # convergence floor; the jump itself is tested in the Rust crate)
+    scatter = 0.1 * min(ph.spacing)
+    h = rr.history
+    assert all(b["rms_displacement"] < a["rms_displacement"] for a, b in zip(h, h[1:])
+               if a["rms_displacement"] > scatter and b["extrapolated"] == 0)
     # one history entry per fit (on the input surface and on every moved one)
     assert len(rr.surfaces) == len(rr.history) == len(rr.surfaces_faces)
     assert rr.history[0]["full_fit"] and rr.history[-1]["full_fit"]
+    # every move above the fits' scatter changes the mask (voxels flipped, as
+    # a mean depth over the surface; the last few moves, which fill the
+    # convergence test's window, may not), the last fit has no move after it,
+    # and the clock runs forward
+    assert all(h["flipped_voxels"] > 0 and h["mask_change"] > 0 for h in rr.history[:-1]
+               if h["rms_displacement"] > scatter)
+    assert rr.history[-1]["flipped_voxels"] == 0
+    assert all(h["fit_iterations"] >= 0 for h in rr.history)
+    elapsed = [h["elapsed"] for h in rr.history]
+    assert all(b >= a for a, b in zip(elapsed, elapsed[1:]))
     # the level set (default) extracts a new mesh every move
     assert all(f.max() < len(s) for s, f in zip(rr.surfaces, rr.surfaces_faces))
     assert rr.surfaces[-1].shape == rr.result.surface_vertices.shape
@@ -107,3 +150,15 @@ def test_refinement_snaps_bad_segmentation():
     assert all(v.shape == same.surfaces[0].shape for v in same.surfaces)
     with pytest.raises(ValueError, match="relaxation"):
         cbm.refine_segmentation(image, bad, ph.spacing, relaxation=1.5)
+
+
+def test_cut_faces():
+    # the cylinder runs through the first and last slices and clear of the
+    # sides: listing the side faces as ones that may cut bone changes nothing
+    ph = cbm.Phantom(mask_offset=0.35, mask_bump=0.25, noise=30)
+    image, bad = ph.generate()
+    assert cbm.RefineOptions().cut_faces == ((True, True), (False, False), (False, False))
+    runs = [cbm.refine_segmentation(image, bad, ph.spacing, **CYL_OPTS, method="regularized", reg_neighbours=64,
+                                    reg_sigma=1.0, **extra)
+            for extra in ({}, dict(cut_faces=((True, True),) * 3))]
+    assert np.array_equal(runs[0].periosteal_mask, runs[1].periosteal_mask)

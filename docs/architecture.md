@@ -57,6 +57,7 @@ flowchart LR
     mg["fit::multigrid"]
     reg["fit::regularized"]
     vol["fit::volumetric<br/>band, reach, problem,<br/>reliability"]
+    spec["fit::spectral<br/>Kalman likelihood,<br/>noise and texture"]
     ops["operators<br/>neighbours, smoothing ω,<br/>curvature, multigrid A"]
     base["model, volume, kdtree,<br/>util, logging"]
     pipeline --> surface
@@ -70,6 +71,8 @@ flowchart LR
     fit --> reg
     fit --> vol
     dens --> loc
+    fit --> spec
+    glob --> spec
     mg --> glob
     reg --> glob
     reg --> loc
@@ -94,6 +97,7 @@ flowchart LR
 | `fit::local` | one bounded Levenberg–Marquardt fit per profile |
 | `fit::global` | the Gauss–Newton / conjugate-gradient solver shared by the global methods, behind the `LeastSquares` trait |
 | `fit::multigrid`, `fit::regularized` | the 1D global methods: problems for `fit::global` |
+| `fit::spectral` | the spectral profile model: each profile's likelihood by a Kalman filter (the global methods' data term when `profile_model="spectral"`), and the scan's noise and texture from the start's residuals |
 | `fit::volumetric` | the volumetric model: its voxel band, its problem for `fit::global`, its reliability outputs |
 | `operators` | sparse operators on the nodes: neighbourhoods, the smoothing $\omega$, curvature penalties, multigrid interpolation |
 | `refine` | segmentation refinement: the move–refit loop, freezing, scanner parameters, trust and stall diagnosis |
@@ -190,9 +194,9 @@ outer iteration).
 
 ```mermaid
 flowchart TB
-    s0["start: surface from the mask, level set,<br/>first full fit (scanner parameters estimated)"]
+    s0["start: faces the bone is not cut by padded,<br/>surface from the mask, level set,<br/>first full fit (scanner parameters estimated)"]
     disp["displacements: trusted nodes toward m − t/2 (×α);<br/>harmonic fill for the rest; freezing updated"]
-    meas["measure: RMS, maximum, regional RMS"]
+    meas["measure: each vertex's last 8 moves;<br/>regions still moving one way, decays extrapolated"]
     stop{"converged, out of moves,<br/>or stalled?"}
     rescan{"another scanner pass?<br/>(re-fit changed by > tolerance)"}
     move["move: level set advanced,<br/>new mesh extracted, state transferred"]
@@ -207,10 +211,20 @@ flowchart TB
 ```
 
 The state carried from fit to fit (`refine::state::NodeState`) is per
-surface vertex: warm-start parameters (with $m$ shifted by the move), how
-long the node has been still, whether it is frozen or held. When the level
-set extracts a new mesh, every new vertex takes the state of the nearest
-moved old vertex.
+surface vertex: warm-start parameters (with $m$ shifted by the move), its
+last moves (`refine::history`), how long the node has been still, whether
+it is frozen or held. When the level set extracts a new mesh, every new
+vertex takes the state of the nearest moved old vertex.
+
+Convergence is judged from those moves, not their size (`refine::history`):
+a vertex is still moving while its last eight moves share a sign and add up
+to more than a quarter of a voxel, unless they decay to a rest within that;
+refinement has converged when a full fit leaves no region mostly still
+moving. Before the first fit, `refine::padding` adds a margin of excluded
+voxels on every image face the bone is not cut by, so the surface can lie
+against a tight crop without becoming a cap; a face is cut when it is one
+of `RefineOptions::cut_faces` (by default the first and last slices) and the
+mask meets it over at least half its largest section near that face.
 
 The scanner parameters ($\rho_c$, and the volumetric model's PSF) are held
 through a pass and re-fitted between passes (`refine::scanner`): every fit

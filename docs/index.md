@@ -23,15 +23,17 @@ one frame per move ([examples](examples.md#clinical-knee-ct)).*
 | regularised | spatially regularised fit | Neeteson & Boyd 2025 |
 | volumetric | every voxel of a band around the surface, one PSF per scan | extension |
 
-Plus a curvature penalty on the fitted surfaces and segmentation refinement
-(extensions).
+Plus a curvature penalty on the fitted surfaces, a spectral profile model
+that fits trabecular texture and correlated noise (for the regularised and
+multigrid methods), and segmentation refinement (extensions).
 
 ```python
 import cortical_bone_mapping_rs as cbm
 
 start = cbm.hull_segmentation(image)                        # from the image alone
-options = cbm.Options.preset("radius_tibia", rho_c="estimate")
-rr = cbm.refine_segmentation(image, start, options=options, method="volumetric")
+options = cbm.Options.preset("radius_tibia")                # HR-pQCT radius or tibia
+refine = cbm.RefineOptions.preset("radius_tibia")
+rr = cbm.refine_segmentation(image, start, options=options, refine=refine, method="volumetric")
 rr.result.thickness                                         # mm, per surface node
 rr.periosteal_mask, rr.endosteal_mask, rr.cortical_mask
 ```
@@ -43,10 +45,12 @@ rr.periosteal_mask, rr.endosteal_mask, rr.cortical_mask
   parameters](guide/scanners.md).
 - [Automatic segmentation](guide/refinement.md), and [several
   bones](guide/several_bones.md) in one scan.
-- [Examples](examples.md): every method on phantoms and on a clinical CT of
-  both knees. [Benchmarks](benchmarks.md): run time and memory.
-- [Method](method.md), [architecture](architecture.md) (how the code fits
-  together) and the [API reference](api.md).
+- [Examples](examples.md): every method on phantoms, a clinical CT of both
+  knees, and HR-pQCT scans of a proximal tibia and of the distal radius and
+  tibia. [Benchmarks](benchmarks.md): run time and memory.
+- [Method](method.md), [the spectral profile model](spectral.md),
+  [architecture](architecture.md) (how the code fits together) and the
+  [API reference](api.md).
 
 ```{toctree}
 :hidden:
@@ -75,6 +79,7 @@ benchmarks
 :caption: Reference
 
 method
+spectral
 architecture
 api
 ```

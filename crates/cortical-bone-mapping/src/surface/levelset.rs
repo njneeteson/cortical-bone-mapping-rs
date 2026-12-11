@@ -34,6 +34,15 @@
 //! avoid the slow drift of PDE-based re-initialisation, at the cost of a
 //! nearest-vertex search per voxel, which only the changed band pays.
 //!
+//! **Cut ends** (ours). Where the image cuts the bone, the mesh is closed by
+//! a cap on the image's face, which is not a surface of the bone: the bone
+//! goes on beyond the image. `φ` is the distance to the bone's own surface
+//! (the cap vertices and their faces left out), and on the grid layers on
+//! the image's faces it is copied from the layer next to them (`∂φ/∂n = 0`,
+//! an open boundary: the bone runs straight on across the cut). A cut end
+//! then moves with the bone's surface next to it, and the cap, which is
+//! extracted again on the image's face after every move, is never moved.
+//!
 //! **The band follows the moves** ([`LevelSet::set_band`]). A move by `s`
 //! can only change the sign of `φ`, and so the surface, where `|φ| ≤ max|s|`
 //! (the extension is a weighted mean of the displacements, never larger), and
@@ -57,6 +66,8 @@
 //!   148(1):2–22, 1999.
 //! * C. Ericson, *Real-Time Collision Detection*, Morgan Kaufmann, 2005,
 //!   §5.1.5.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ndarray::{Array3, ArrayView3, Zip};
 use rayon::prelude::*;
@@ -90,9 +101,18 @@ pub struct LevelSet {
 impl LevelSet {
     /// The signed distance to a closed mesh on the image voxels within `margin`
     /// (physical units) of its bounding box: the sign from rasterising the mesh
-    /// (even–odd rule), the magnitude from the exact distance to the mesh,
+    /// (even–odd rule), the magnitude from the exact distance to the mesh
+    /// without its `cap` vertices (module documentation; may be empty),
     /// clamped to `band`.
-    pub fn from_mesh(mesh: &Mesh, dims: [usize; 3], geom: &Geometry, margin: f64, band: f64, step: usize) -> LevelSet {
+    pub fn from_mesh(
+        mesh: &Mesh,
+        cap: &[bool],
+        dims: [usize; 3],
+        geom: &Geometry,
+        margin: f64,
+        band: f64,
+        step: usize,
+    ) -> LevelSet {
         let (lo, hi) = index_box(mesh, dims, geom, margin);
         let shape = (hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1);
         log::debug!(
@@ -115,7 +135,7 @@ impl LevelSet {
             step,
         };
         drop(inside);
-        ls.set_band(mesh, band);
+        ls.set_band(mesh, cap, band);
         ls
     }
 
@@ -124,8 +144,8 @@ impl LevelSet {
     /// (clamped) that may now lie within `width` of the surface (the surface
     /// has moved by up to `moved` since they were refreshed) get their exact
     /// distances; the rest beyond `width` are clamped to `±width` (module
-    /// documentation).
-    pub fn set_band(&mut self, mesh: &Mesh, width: f64) {
+    /// documentation). `cap` as in [`Self::from_mesh`].
+    pub fn set_band(&mut self, mesh: &Mesh, cap: &[bool], width: f64) {
         let old = self.band;
         let (w, oldf) = (width as f32, old as f32);
         if width <= old - self.moved {
@@ -166,7 +186,7 @@ impl LevelSet {
         self.moved = 0.0;
         let n = only.iter().filter(|&&o| o).count();
         log::debug!("level set: band {old:.3} -> {width:.3}, exact distances on {n} voxels");
-        self.redistance(mesh, Some(&only));
+        self.redistance(mesh, cap, Some(&only));
     }
 
     /// Physical position of grid voxel `(i, j, k)`.
@@ -179,6 +199,19 @@ impl LevelSet {
         ])
     }
 
+    /// `φ` at the physical point `p` (trilinear; clamped to `±band` beyond
+    /// the band, and to the grid's edge beyond the grid): how far `p` lies
+    /// outside the surface.
+    pub fn at(&self, p: V3) -> f64 {
+        let idx = self.geom.to_index(p);
+        let local = [
+            idx[0] - self.lo[0] as f64,
+            idx[1] - self.lo[1] as f64,
+            idx[2] - self.lo[2] as f64,
+        ];
+        crate::volume::trilinear(&self.phi.view(), local)
+    }
+
     /// The zero level as a mesh.
     pub fn extract(&self) -> Extracted {
         extract_level_set_coarse(&self.phi.view(), self.lo, self.dims, &self.geom, self.step)
@@ -188,8 +221,9 @@ impl LevelSet {
     /// inward normal (physical units; negative = outwards). It is extended to the
     /// grid by Gaussian-weighted averaging over the `neighbours` nearest vertices
     /// (width `width`; module documentation) and added to `φ` within the band,
-    /// `φ ← clamp(φ + s_ext, ±band)`. Returns the voxels that changed.
-    pub fn advance(&mut self, points: &[V3], s: &[f64], width: f64, neighbours: usize) -> Array3<bool> {
+    /// `φ ← clamp(φ + s_ext, ±band)`. Returns the voxels that changed, and how
+    /// many of them changed side (inside to outside or back).
+    pub fn advance(&mut self, points: &[V3], s: &[f64], width: f64, neighbours: usize) -> (Array3<bool>, usize) {
         let tree = KdTree::new(points);
         // the extension is a weighted mean of the displacements: none moves
         // the surface further than the largest
@@ -199,6 +233,10 @@ impl LevelSet {
         let lo = self.lo;
         let geom = self.geom;
         let mut changed = Array3::from_elem(self.phi.dim(), false);
+        let flipped = AtomicUsize::new(0);
+        let before = self.edge_signs();
+        let edges = self.edges();
+        let edge = move |i: usize, j: usize, k: usize| edges.iter().any(|&(a, l, _)| [i, j, k][a] == l);
         Zip::indexed(&mut self.phi)
             .and(&mut changed)
             .par_for_each(|(i, j, k), phi, ch| {
@@ -218,29 +256,102 @@ impl LevelSet {
                 if ws > 0.0 {
                     let e = acc / ws;
                     if e.abs() > 1e-9 {
+                        let inside = phi.is_sign_negative();
                         *phi = (*phi as f64 + e).clamp(-(band as f64), band as f64) as f32;
                         *ch = true;
+                        if phi.is_sign_negative() != inside && !edge(i, j, k) {
+                            flipped.fetch_add(1, Ordering::Relaxed);
+                        }
                     }
                 }
             });
-        changed
+        // the layers on the image's faces follow their neighbours: count
+        // their flips against their signs before the move
+        let flipped = flipped.into_inner() + self.open_edges(&mut changed, Some(&before));
+        (changed, flipped)
+    }
+
+    /// The grid layers on the image's faces: per axis, the low and the high
+    /// layer, if they lie on the image's face (and the grid has a layer next
+    /// to them).
+    fn edges(&self) -> Vec<(usize, usize, usize)> {
+        let sh = self.phi.shape();
+        let mut out = Vec::new();
+        for a in 0..3 {
+            if sh[a] < 2 {
+                continue;
+            }
+            if self.lo[a] == 0 {
+                out.push((a, 0, 1));
+            }
+            if self.lo[a] + sh[a] == self.dims[a] {
+                out.push((a, sh[a] - 1, sh[a] - 2));
+            }
+        }
+        out
+    }
+
+    /// The signs of `φ` on the [`Self::edges`], in their order.
+    fn edge_signs(&self) -> Vec<Vec<bool>> {
+        self.edges()
+            .iter()
+            .map(|&(a, l, _)| {
+                self.phi
+                    .index_axis(ndarray::Axis(a), l)
+                    .iter()
+                    .map(|p| p.is_sign_negative())
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Copy `φ` onto the [`Self::edges`] from the layers next to them (an open
+    /// boundary, module documentation), marking the voxels that change in
+    /// `changed`. Returns how many changed sign against `before` (their
+    /// signs from [`Self::edge_signs`]; 0 without).
+    fn open_edges(&mut self, changed: &mut Array3<bool>, before: Option<&[Vec<bool>]>) -> usize {
+        let mut flipped = 0;
+        for (n, &(a, l, from)) in self.edges().iter().enumerate() {
+            let src = self.phi.index_axis(ndarray::Axis(a), from).to_owned();
+            let mut dst = self.phi.index_axis_mut(ndarray::Axis(a), l);
+            let mut ch = changed.index_axis_mut(ndarray::Axis(a), l);
+            Zip::from(&mut dst).and(&mut ch).and(&src).for_each(|d, c, &s| {
+                if *d != s {
+                    *d = s;
+                    *c = true;
+                }
+            });
+            if let Some(b) = before {
+                flipped += dst
+                    .iter()
+                    .zip(&b[n])
+                    .filter(|(p, &w)| p.is_sign_negative() != w)
+                    .count();
+            }
+        }
+        flipped
     }
 
     /// Keep the voxels marked in `forbidden` (image-shaped) outside the surface,
     /// `φ ← max(φ, h/2)` there (`h` the smallest spacing): half a voxel keeps the
     /// extracted surface between the forbidden voxel and its neighbours. Changed
-    /// voxels are marked in `changed`.
-    pub fn forbid(&mut self, forbidden: &ArrayView3<bool>, changed: &mut Array3<bool>) {
+    /// voxels are marked in `changed`. Returns how many were inside.
+    pub fn forbid(&mut self, forbidden: &ArrayView3<bool>, changed: &mut Array3<bool>) -> usize {
         let h = 0.5 * self.geom.min_spacing() as f32;
         let lo = self.lo;
+        let inside = AtomicUsize::new(0);
         Zip::indexed(&mut self.phi)
             .and(changed)
             .par_for_each(|(i, j, k), phi, ch| {
                 if forbidden[[lo[0] + i, lo[1] + j, lo[2] + k]] && *phi < h {
+                    if phi.is_sign_negative() {
+                        inside.fetch_add(1, Ordering::Relaxed);
+                    }
                     *phi = h;
                     *ch = true;
                 }
             });
+        inside.into_inner()
     }
 
     /// Reset `φ` to the signed distance to `mesh` on the voxels `only` (all if
@@ -248,8 +359,15 @@ impl LevelSet {
     /// around the 4 nearest vertices (a closest point on a mesh lies on a face of
     /// a nearby vertex; 4 guards against the nearest vertex not owning the
     /// closest face), clamped to `band`; voxels farther than the band from every
-    /// vertex get `±band`.
-    pub fn redistance(&mut self, mesh: &Mesh, only: Option<&Array3<bool>>) {
+    /// vertex get `±band`. The distance is to the mesh without its `cap`
+    /// vertices (may be empty), and the layers on the image's faces are then
+    /// copied from their neighbours (module documentation).
+    pub fn redistance(&mut self, mesh: &Mesh, cap: &[bool], only: Option<&Array3<bool>>) {
+        let open = cap
+            .iter()
+            .any(|&c| c)
+            .then(|| mesh.submesh(&cap.iter().map(|&c| !c).collect::<Vec<_>>()).0);
+        let mesh = open.as_ref().unwrap_or(mesh);
         if mesh.vertices.is_empty() {
             return;
         }
@@ -282,6 +400,8 @@ impl LevelSet {
                 *p = v;
             }
         }
+        let mut changed = Array3::from_elem(self.phi.dim(), false);
+        self.open_edges(&mut changed, None);
     }
 }
 
@@ -314,7 +434,7 @@ mod tests {
         let g = Geometry::new([1.0; 3]);
         let mut mesh = extract_surface(&ball(n, 14.0).view(), &g, 1.0).mesh;
         mesh.taubin_smooth(50, 0.5, 0.1, None);
-        let mut wide = LevelSet::from_mesh(&mesh, [n; 3], &g, 6.0, 6.0, 1);
+        let mut wide = LevelSet::from_mesh(&mesh, &[], [n; 3], &g, 6.0, 6.0, 1);
         // the same distances to start from, the band then narrowed
         let mut follow = LevelSet {
             phi: wide.phi.clone(),
@@ -340,7 +460,7 @@ mod tests {
                 .map(|p| 1.6 * ((0.3 * p[0] + 0.2 * p[1]).sin() * (0.25 * p[2] + step as f64).cos()))
                 .collect();
             let smax = s.iter().fold(0.0f64, |a, &v| a.max(v.abs()));
-            follow.set_band(&mf, smax + 3.0);
+            follow.set_band(&mf, &[], smax + 3.0);
             let fb = follow.band as f32;
             let differ = |a: &LevelSet, b: &LevelSet, within: f32| {
                 let mut worst = (0usize, 0.0f32, 0.0f32);
@@ -360,8 +480,8 @@ mod tests {
                 "move {step}: before advancing {:?}",
                 differ(&wide, &follow, fb - 0.01)
             );
-            let cw = wide.advance(&mw.vertices, &s, 1.0, 8);
-            let cf = follow.advance(&mf.vertices, &s, 1.0, 8);
+            let (cw, _) = wide.advance(&mw.vertices, &s, 1.0, 8);
+            let (cf, _) = follow.advance(&mf.vertices, &s, 1.0, 8);
             assert_eq!(
                 differ(&wide, &follow, 2.0).0,
                 0,
@@ -370,8 +490,8 @@ mod tests {
             );
             let (ew, ef) = (wide.extract().mesh, follow.extract().mesh);
             assert_eq!(ew.vertices, ef.vertices, "move {step}");
-            wide.redistance(&ew, Some(&cw));
-            follow.redistance(&ef, Some(&cf));
+            wide.redistance(&ew, &[], Some(&cw));
+            follow.redistance(&ef, &[], Some(&cf));
             (mw, mf) = (ew, ef);
         }
     }
@@ -384,7 +504,7 @@ mod tests {
         let mut mesh = extract_surface(&ball(n, 12.0).view(), &g, 1.0).mesh;
         mesh.taubin_smooth(50, 0.5, 0.1, None);
         let (r0, _) = mean_radius(&mesh, c);
-        let mut ls = LevelSet::from_mesh(&mesh, [n; 3], &g, 4.0, 4.0, 1);
+        let mut ls = LevelSet::from_mesh(&mesh, &[], [n; 3], &g, 4.0, 4.0, 1);
         // re-extraction reproduces the surface
         let e = ls.extract();
         assert!(e.mesh.is_closed_manifold());
@@ -393,9 +513,15 @@ mod tests {
         assert!(sd1 < 0.1, "{sd1}");
         // move 1.5 inwards everywhere
         let s = vec![1.5; e.mesh.vertices.len()];
-        let ch = ls.advance(&e.mesh.vertices, &s, 1.0, 8);
+        let (ch, flipped) = ls.advance(&e.mesh.vertices, &s, 1.0, 8);
+        // the voxels flipped fill the shell between the radii
+        let shell = 4.0 / 3.0 * std::f64::consts::PI * (r1.powi(3) - (r1 - 1.5).powi(3));
+        assert!(
+            (flipped as f64 / shell - 1.0).abs() < 0.1,
+            "{flipped} voxels flipped, shell {shell:.0}"
+        );
         let e2 = ls.extract();
-        ls.redistance(&e2.mesh, Some(&ch));
+        ls.redistance(&e2.mesh, &[], Some(&ch));
         let (r2, sd2) = mean_radius(&e2.mesh, c);
         assert!((r2 - (r1 - 1.5)).abs() < 0.05, "{r1} {r2}");
         assert!(sd2 < 0.1);

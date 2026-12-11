@@ -49,10 +49,11 @@ pub fn regularized(neighbours: usize, curvature: Option<CurvatureOptions>) -> Me
     Method::Regularized {
         lambda: 1.0,
         sigma: 1.0,
-        neighbours,
+        neighbours: Some(neighbours),
         cutoff: 3.0,
         init_from_local: false,
         curvature,
+        absolute: 0.0,
     }
 }
 

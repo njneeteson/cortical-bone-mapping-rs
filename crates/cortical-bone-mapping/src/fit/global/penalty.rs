@@ -1,9 +1,10 @@
-//! The spatial smoothing penalty `S = ½ Σ_c κ_c ‖ω x_c‖²` on node-space
-//! fields, shared by the profile and the volumetric problems.
+//! The spatial smoothing penalty `S = ½ Σ_c κ_c ‖ω x_c + b_c‖²` on
+//! node-space fields, shared by the profile and the volumetric problems.
 //!
-//! For channels `x_c` with weights `κ_c` (Neeteson & Boyd 2025): the cost,
-//! its gradient `κ_c ωᵀω x_c`, and the (exact) Gauss–Newton product
-//! `κ_c ωᵀω δx_c`. All channels go through the operator in one pass
+//! For channels `x_c` with weights `κ_c` (Neeteson & Boyd 2025) and optional
+//! fixed offsets `b_c` (0 in the paper; the absolute smoothing of `m`,
+//! [`crate::fit::regularized`]): the cost, its gradient `κ_c ωᵀ(ω x_c + b_c)`,
+//! and the (exact) Gauss–Newton product `κ_c ωᵀω δx_c`. All channels go through the operator in one pass
 //! ([`SmoothingOperator::apply_many`]).
 
 use rayon::prelude::*;
@@ -11,15 +12,23 @@ use rayon::prelude::*;
 use crate::operators::SmoothingOperator;
 use crate::util::det_sum;
 
-/// `½ Σ_c κ_c ‖ω x_c‖²`; with `grads`, `κ_c ωᵀω x_c` is added to `grads[c]`.
+/// `½ Σ_c κ_c ‖ω x_c + b_c‖²` (`offsets[c]` = `b_c`, `None` = 0, or no
+/// offsets at all); with `grads`, `κ_c ωᵀ(ω x_c + b_c)` is added to
+/// `grads[c]`.
 pub(crate) fn smoothing_cost(
     op: &SmoothingOperator,
     xs: &[&[f64]],
+    offsets: &[Option<&[f64]>],
     coefs: &[f64],
     grads: Option<&mut [&mut Vec<f64>]>,
 ) -> f64 {
     let n = op.rows.nrows();
-    let us = smooth_each(op, xs, n, false);
+    let mut us = smooth_each(op, xs, n, false);
+    for (u, b) in us.iter_mut().zip(offsets) {
+        if let Some(b) = b {
+            add_scaled(u, b, 1.0);
+        }
+    }
     let mut cost = 0.0;
     for (u, &k) in us.iter().zip(coefs) {
         cost += 0.5 * k * det_sum(n, |i| u[i] * u[i]);

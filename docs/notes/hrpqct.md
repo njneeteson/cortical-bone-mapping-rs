@@ -4,10 +4,571 @@ orphan: true
 
 # HR-pQCT: progress and decisions
 
-A working log while the method is made to work on HR-pQCT (TRIKNEE, the
-right proximal tibia of participant 22, scans TR_1–3, used with the
-participant's permission). Newest first. Each entry says what was found,
-what was decided, and why.
+A working log while the method is made to work on HR-pQCT: TRIKNEE (the
+right proximal tibia of participant 22, scans TR_1–3) and, since
+2026-12-07, XtremeCT II scans of one participant's distal radius and tibia
+at the standard sites, all used with the participants' permission. Newest
+first. Each entry says what was found, what was decided, and why; older
+entries are kept as written, so later ones may supersede them.
+
+## Where things stand (2026-12-09)
+
+- **Refinement converges on the phantoms, the clinical knee and the
+  standard sites.** Every phantom, every global fit on the knee (8 of 8
+  bones, `ct_knee` preset), and all nine standard-site refinements (19–36
+  moves, `radius_tibia` preset). Convergence is judged by the direction of
+  each vertex's last 8 moves, not their size.
+- **Settings by site.** `Options.preset` and `RefineOptions.preset`
+  (`radius_tibia`, `knee`, `ct_knee`) hold what works per site and scanner;
+  the library's defaults stay the paper's. Which image faces may cut bone
+  is `RefineOptions.cut_faces` (by default the first and last slices).
+- **Standard sites.** Periosteal surface within 0.03–0.07 mm on average of
+  the provided masks; the refined cortex 0.06–0.27 mm thinner, mostly at
+  the endosteal surface.
+- **Open: TRIKNEE TR_1 does not converge** with the knee preset (60 moves;
+  the spectral model stalls or thins its plate to a line). Documented as a
+  known limitation; to be fixed in a new branch.
+- **Open, otherwise:** the cortex is thinner than the provided masks; the
+  tibia's full fits are slow (up to 270 Gauss–Newton iterations); accuracy
+  against expert-corrected masks and precision over repeat scans are the
+  next evaluation.
+
+## Site presets and cut faces (2026-12-09)
+
+### Smoothing operator memory
+
+The benchmark rerun showed the regularised and spectral fits with 500
+neighbours at 1.41 GB peak on 134 000 nodes, against 0.79 GB before.
+Building the operator from every node within the cut-off (for the presets)
+had changed its construction to append rows block by block, and the
+storage grew by doubling, holding up to three times the operator while it
+copied. Fixed: the storage is sized once (`n k` for the k nearest, else
+from the first block's mean row), and a block is at most a sixteenth of
+the rows. The peak is back to 47, 195 and 789 MB at the three sizes; the
+operator is unchanged.
+
+### Presets instead of global defaults
+
+Making the standard sites' settings the library's defaults (`reg_absolute`
+0.3, no freezing) broke the clinical knee: with them the regularised and
+spectral fits hit 60 moves on 5–6 of the 8 bones, where the old defaults
+had converged on all 8 in 9–21 moves. What works depends on the site and
+scanner, so it goes in presets, not defaults. The defaults are back to the
+paper's penalty with freezing; `Options.preset` and `RefineOptions.preset`
+give `radius_tibia` and `knee` (HR-pQCT: `reg_absolute` 0.3, no freezing,
+profiles 5 mm in, the surface on every 4th voxel, `reg_sigma` 25 voxels)
+and `ct_knee` (the clinical knee's settings). The paper's parameters stay
+available as `Options.table1`.
+
+### A tibia clipped at the side
+
+After the cut-end fix (2026-12-08) the spectral fit of the tibia at time
+point 0 stalled after 42 moves, with 118 vertices creeping and the surface
+up to 2.1 mm (periosteal) and 4.1 mm (endosteal) from the provided masks,
+where it had converged in 31 moves within 0.5 and 1.1 mm. Holding
+everything else at the earlier run's settings (500 smoothing neighbours,
+the stall test at 5) did not bring it back; putting back the old padding
+rule did (29 moves, 0.44 and 1.09 mm).
+
+The field of view clips the tibia along one side, on both time points: the
+bone meets the last face of axis 2 over a strip about 20 voxels wide down
+all 168 slices (3 376 voxels, 3.5 % of its largest section), and its
+section hardly changes inwards (3 752 voxels 9 voxels in). The old, global
+test padded that face; the local test called it a cut end, so the surface
+opened there and crept into the bone. By the section alone a side the
+field of view clips looks like a cut end.
+
+Decision (user): which faces may cut bone is set by the scanning protocol,
+not inferred. `RefineOptions.cut_faces`, per array axis (first face, last
+face), by default only the first and last slices, where scans cut bone
+off. A listed face is still a cut end only where the bone crosses it (the
+local test); every other face is padded. All nine standard-site
+refinements then converge, in 16–38 moves, with the earlier accuracy
+(tibia spectral: periosteal maximum 0.47–0.56 mm, endosteal 1.14–1.34 mm).
+TRIKNEE's slab is padded at its sides either way (only its first slices
+are cut), so its behaviour does not change.
+
+### TRIKNEE with the knee preset
+
+With 60 moves instead of 15, the regularised fit still does not converge:
+the vertices still moving one way fall steadily (180 000 after 3 moves,
+19 000 after 36, 6 500 after 60), but bone Dice falls with them (0.981
+after 15 moves, 0.974 after 60), the mean thickness grows (0.70 to
+0.78 mm) and the run takes 52 min. The slow creep is the open problem of
+2026-12-05 (refinement where the profiles barely fix the edge), not a
+regression.
+
+The spectral model does worse with the longer run. With the texture per
+scan it reaches 60 moves with about 43 000 vertices still moving one way
+(it was near 90 000 for most of the run); per node it stalls after 46
+moves (no progress in 8 fits, 42 000 moving). Its plate thins move by move
+to a line one or two voxels thick (mean thickness 0.15 to 0.08 mm): cortex
+Dice 0.11 and 0.14 (0.55 and 0.52 after 15 frozen moves), Ct.Th 0.17 mm,
+bone Dice 0.970 and 0.977 (0.993).
+
+Decision (user): note this as a known limitation in the examples, finish
+and merge the spectral branch, and fix the periarticular creep in a new
+branch.
+
+## Convergence and the standard sites (2026-12-08)
+
+### Refinement's convergence
+
+On the radius and tibia, no refinement converged: a few vertices kept being
+called still moving. The user asked to see every vertex that keeps drifting
+inwards, and to have either an extrapolated limit or an oscillation declared
+converged, never a stall. Found and changed:
+
+- **Chance runs of one sign.** With 5 moves, a still vertex whose moves are
+  noise has the same sign in all of them one time in 16, so every fit
+  flagged a few. The window is now 8 moves ($2^{-7} = 1/128$ by chance), and
+  the floor a quarter voxel over the window: the fits' scatter left patches
+  of a few vertices wandering at 0.01–0.05 voxel per move, in a different
+  place every run, while a drift into a dent (0.04 voxel per move, 0.3 over
+  the window) is still caught. A drift below the floor would take more than
+  30 moves to change the mask by a voxel.
+- **Decays.** A one-signed run whose moves shrink is not moving if what is
+  left of it, $d_n r / (1 - r)$ with $r$ the median ratio of consecutive
+  moves, is within the floor. The median, because a jump after a few near
+  zero moves made the first-to-last ratio meaningless.
+- **Stalls.** Patience is at least the window: a vertex can't be shown
+  settled in fewer moves than it takes to fill one.
+- **Frozen regions** (`freeze`) count as settled, and the tibia showed why
+  freezing is off in the example: frozen regions sat up to a voxel from
+  where the verifying full fit put them, so it kept unfreezing them. With
+  freezing off the tibia took no longer.
+- **Drift at notches.** The remaining drifts were at narrow notches in the
+  periosteal surface, where the relative smoothing ($\lVert\omega m\rVert^2$)
+  pulls a vertex along with its neighbours' moves at every fit. Absolute
+  smoothing (`reg_absolute`, $\beta$) smooths a fraction of the surface's
+  shape instead ([method](../method.md)). The user judged every $\beta > 0$
+  good on the periosteal surface; $\beta$ = 1 over-smooths, and 0.1 left the
+  tibia stalled with 14 vertices, so the example uses 0.3.
+- **Not a solver problem.** A node with "data weight 3.37e-5 of 8.76e-1" in
+  the log looked like a penalty-dominated node; the second number is the
+  total, not the node's. Two solver changes made on that reading were
+  reverted.
+
+### Cortical density
+
+The cortex then came out thin (endosteal surface too far out, as the user
+saw). With the calibrated intensities, a fixed $\rho_c$ is an option:
+estimated 1090 (tibia) and 1144 (radius) mg HA/cm³, 1200 worse, 1000 best on
+both, still 0.15–0.25 mm thinner than the provided masks. The example fixes
+1000. The tibia's full fits need up to about 270 Gauss–Newton iterations
+(the radius 39–66), so the example allows 300.
+
+### Results at the standard sites
+
+The example, all three scans, step, spectral and spectral with pores: all nine refinements converge, in 19–33 moves (before: none, 31–60
+moves). Cortex Dice 0.945–0.960 (step) and 0.924–0.947 (spectral), against
+0.90–0.94 before; Ct.Th 0.06–0.27 mm thinner than provided (before
+0.15–0.4). Tibia time points 0 and 1 agree to 0.02 mm in Ct.Th.
+
+### Cut ends taken for caps
+
+With the stricter test, the other examples
+took 2–4 times more moves, and some stopped converging: the proximal femur
+phantom lost accuracy with every move (volumetric Ct.Th RMSE 0.14 to
+0.30 mm), and the knee correction stalled with about 400 vertices moving
+inwards at 0.15–0.25 voxel per move for 23 moves. All of them were at the
+image's last slices, where the femoral shaft leaves the image: the surface
+there had closed over the shaft and was eating into it. Refinement pads the
+image faces a bone is not cut by, and a face counted as cut only if the
+mask met it over half the bone's largest section parallel to it. A knee's
+shafts meet their faces over 18–27% of the section through the condyles or
+plateau, so every shaft end in the knee was padded, capped and fitted as
+bone surface. The old size-based convergence stopped before it showed. The
+test is now local: half the largest section within the padding margin of
+the face. Every real cut end measured (knee, radius, tibia, TRIKNEE) has a
+face section 0.97–1.02 times the one 4 voxels in; a rounded bone grazing a
+face, about a third. The knee correction then converges in 16 moves with
+the shaft open to the last slice.
+
+After the fix: every phantom refinement converges in 8–10 moves, the femur
+back to its accuracy (volumetric Ct.Th RMSE 0.139 mm, cortex Dice 0.953,
+from 0.941). On the knee the regularised, spectral and volumetric fits
+converge on all eight bones in 9–21 moves (the volumetric left tibia and
+femur had stalled), with bone outside within 0.5 cm³ of before. The
+TRIKNEE slab is unchanged (its faces were already cut). The cost is the
+window: no refinement settles in fewer than eight moves, against 2–7
+before.
+
+### Open
+
+Freezing is still on by default in the library; the cortex is still
+thinner than the provided one; the tibia's full fits are slow; whether a
+fixed $\rho_c$ holds over other scanners and sites is for the evaluation on
+more data (accuracy against expert-corrected masks, RMS%CV over repeats).
+
+## Open issues after the spectral model (2026-12-05)
+
+The user looked at the HR-pQCT example's sections and found the spectral
+refinement often better than the provided masks: under the plateau the
+provided cortex includes a band of dense subchondral trabecular bone (and,
+in one row, a detached island of it), and the spectral fit keeps only the
+plate. So the cortex Dice against the provided masks (0.63) measures
+agreement, not accuracy.
+
+### Evaluation
+
+- The provided masks are not ground truth under articular surfaces. We need
+  measures that don't depend on them: the section figures reviewed by eye,
+  precision over TR_1–3 (registered), and a standard site (distal radius or
+  tibia), where the reference masks can be trusted. Otherwise we tune to
+  TR_1.
+
+### The texture model on HR-pQCT
+
+On TR_1 the texture is off at every move, so the gain comes from the
+correlated noise alone. In order:
+
+1. **The noise model.** The AR(1) noise sits at its bound
+   ($\varphi = 0.95$), a sign that the model is wrong, not just poorly fitted. The
+   reconstruction kernel's noise is more correlated at one voxel than an
+   exponential and then falls faster; an AR(1) can't follow that, and it
+   takes the low frequencies (where the texture's power is) as noise.
+   Fix: an AR(2) noise (a Matérn-like correlation, smooth at the origin),
+   or the measured kernel.
+2. **Where the noise is measured.** Next to a joint, the soft-tissue segment
+   holds cartilage and the other bone (excluded voxels help, but not
+   entirely).
+3. **The lags.** Yule–Walker on lags 0–2 sees only the shape at the origin;
+   real profiles needed about a period of lags.
+4. **The acceptance rule.** The TR_1 texture along the normals is broadband
+   (no negative lobe, no spectral peak), so "complex poles" rejects it. What
+   separates it from the clinical CT's drift is its correlation length
+   (whether it can be told from the segment's mean, $\rho_b$) and amplitude
+   (Bhatia–Davis).
+5. **Dense subchondral bone.** The trabecular density just under the plate
+   is higher than deeper down. A single $\rho_b$ can't fit it, and the step
+   model takes it as cortex. A texture with real poles (a slow component) is
+   a stationary model of exactly that: a density that wanders above and
+   below $\rho_b$ over a millimetre or two. With complex poles the same
+   model is the marrow–trabecular oscillation, and with two real poles a
+   fast and a slow component together.
+6. **Spatial variation.** The plateau's and the wall's textures differ (a
+   4.5 mm "period" against 1.19 mm on real profiles); per scan is coarse,
+   and per node over a few neighbours made fakes. Something in between
+   (per region, or per node over a wide neighbourhood, within the bounds).
+
+### Refinement's convergence
+
+None of the methods converged on TR_1 (15 of 15 moves, the step model
+too); the phantom converges in 6 moves and the clinical knee 8/8. So this
+is refinement on HR-pQCT, not the spectral model. Converged means a full,
+converged fit that moves the surface by less than 0.1 voxel RMS (6 µm) and
+0.2 voxel in every region.
+
+1. **The inner fit rarely converges.** Its max-based stopping tests are held
+   up by a few low-contrast nodes ($\rho_s \approx \rho_b$) whose diagonal
+   is mostly penalty. Needed: a robust test, or nodes weighted by their data
+   share, still free of scale and size.
+2. **The surface moves slowly.** Loop gain about 0.05 (plant gain about
+   0.1), RMS move falling by ×0.95 per move. Suspected cause: the penalties
+   anchor the fit to the current surface (curvature relative to it,
+   smoothing toward slow neighbours). Fixes, from the root cause:
+   penalise absolute geometry; a per-node secant gain; momentum with
+   anti-windup at the move cap. Measure first.
+3. **The tolerance is finer than a mask can show** (6 µm). Converge when the
+   masks stop changing, and report the last fit's sub-voxel positions.
+4. **The spectral objective changes between moves** (the noise and texture
+   are re-estimated at every fit). Freeze them once they stop changing, like
+   the scanner re-fit (`scanner_tolerance`).
+5. **Each move is expensive** (about 61 s for the level set). Re-binarising
+   with fold cleanup is the alternative, and it matches item 3.
+6. **No per-move record in the example's results**: only a summary, so we
+   can't tell a slow convergence from an oscillation.
+
+**Status (2026-12-07).** Items 3, 4 and 6 are done. The rest is replaced by
+the following changes (the window and floor were changed again on
+2026-12-08, to 8 moves and a quarter voxel):
+
+- **Convergence by direction.** A vertex is still moving while its last 5
+  moves (as the surface made them, not as the fits asked) share a sign and
+  add up to more than 0.05 voxel. Converged means a full fit leaves no
+  region mostly still moving. Size thresholds are gone, so a slow drift is
+  never taken for convergence.
+- **Floor.** It was planned at 0.01 voxel and is 0.05: the measured moves
+  of a still surface jitter by a few thousandths of a voxel per move.
+- **Extrapolation.** Steadily decaying moves are extrapolated to their
+  limit (Aitken), averaged over each region.
+- **Stalls.** Fewer vertices still moving counts as progress, and a full
+  fit restarts the count.
+- **Cut ends.** The level set measures distance to the bone's own surface
+  only, and copies the image's face layers from their neighbours (an open
+  boundary). Before, the caps pinned the rim, and the cut ends were off by
+  up to 3.7 mm.
+
+Results:
+- Shell phantoms: converged in 8 moves, against 20 before.
+- Tibia cutout (40 slices from the full-scan start): converged in 52 moves
+  (101 s). The bridged hollow closes, and the largest periosteal distance
+  to the provided mask is 1.05 mm.
+
+### Decided
+
+The user asked for the write-up, the per-move record, and a spectral model
+that fits either the trabecular oscillation or the dense subchondral
+pattern, and to keep iterating while away; the specifics below (and in
+"Found while building it") are Claude's, for the user to review.
+
+- **Order:** the per-move record first (6, with the mask change of item 3
+  measured), then the spectral model made to work on HR-pQCT (texture items
+  1, 3, 4 and 5), then the convergence items.
+- **Per-move record:** every fit's displacement statistics, the inner fit's
+  iterations, the spectral estimates, the elapsed time, and the move's
+  voxels flipped and their mean depth (voxels flipped × voxel volume over
+  the surface's area, in voxels: free of size and units), saved by the
+  example.
+- **The spectral model, generalised** (the user: it must fit either the
+  marrow–trabecular oscillation or the pattern of dense subchondral bone):
+  - the noise an AR(2), estimated over a window of lags (least-squares
+    Yule–Walker), so it can follow a reconstruction kernel; AR(1) and white
+    noise are special cases;
+  - the texture an AR(2) with real or complex poles, over the same window;
+  - the resonance rule replaced by identifiability: at most a quarter of the
+    texture's variance may be indistinguishable from the trabecular
+    segment's mean (the long-run variance over the segment,
+    $S_\infty / L \le \gamma_0 / 4$), which a drift fails and a texture of
+    either kind passes; the Bhatia–Davis bound stays.
+  - the cortex's texture amplitude $\kappa$ from the cortical variogram over
+    4 lags, not the variance less the segment mean's correction: the
+    cortex's segments are a few samples long, where the $S/L$ correction is
+    about twice the true one (synthetic: $\kappa$ 0.40 against 0.30).
+
+### Found while building it
+
+- **Per site, on real profiles** (`spectral_illustrations.py`'s 200 TR_1
+  profiles per site, each fitted alone): the AR(2) noise follows the
+  measured autocorrelation closely (correlation lengths 0.10 and 0.14 mm),
+  and the texture is on at both sites: real poles on the medial plateau
+  (0.78 and 0.61, length 0.36 mm, SD 244, $\kappa$ 0.76: a slowly wandering
+  density) and a resonance on the anterior wall (period 1.22 mm, SD 162).
+- **The library's first estimate on TR_1 was not that**: noise SD 88 with
+  lag-one correlation 0.97 and length 0.40 mm, and the first fit's mean
+  thickness 2.22 mm (50 034 of 187 854 nodes untrusted; 0.28 mm before).
+  The cause: the knee preset smooths every profile (`profile_smoothing` 3
+  samples, 0.18 mm) before fitting. That turns the noise into a Gaussian
+  kernel, smears the trabeculae, and lets a slow misfit pass for noise.
+  It also explains the earlier "AR(1) noise saturates at 0.95" on TR_1.
+  **Decided:** the spectral model skips profile smoothing (like
+  `residual_boost`): its covariance models the noise's correlation, and
+  smoothing only distorts the spectrum it estimates.
+- **$\rho_c$ then rose** from 754 to 866: the estimate starts from the
+  maxima of unsmoothed (noisier) profiles, and its two rounds did not
+  settle (1027, 930, 866; smoothed: 768, 759, 754). **Decided:** $\rho_c$ is
+  measured on the profiles as the options sample them (smoothed), whatever
+  the profile model; the spectral fit uses them unsmoothed.
+- **First full run (15 moves):** convergence much faster than before (RMS
+  move ×0.5 per move for the first moves, mask change 0.79 → 0.002 voxel
+  by move 14, inner fits of 1–15 iterations), but the verifying full fit
+  moved the surface again and refinement ended unconverged. The cause: the
+  inexact fits between full ones re-estimated the noise and texture from
+  the nodes still moving, a biased few, and drifted (period 1.45 → 1.8 →
+  2.9 mm, noise SD 131 → 147), so they moved the surface toward something
+  the full fit disagreed with (open issue 4 above). **Decided:** refinement
+  holds the spectral model through a pass, as it holds $\rho_c$ and the
+  blur, and re-estimates it in the re-fit between passes (per-node
+  textures, whose nodes change with the surface, are re-estimated with the
+  held noise and gate).
+- **With the model held (15 moves):** cortex Dice 0.553, Ct.Th 0.38 mm
+  (0.51 and 0.34 without holding), still unconverged: from move 6 about
+  14 000 of 185 000 nodes keep moving about 0.01 mm a fit (RMS 0.010, max
+  0.016 mm), while the mask changes by about 0.002 voxel a move.
+  - **Where** (every surface kept, surfaces 10 → 15): one contiguous patch
+    of the tibia's side (6% of the vertices, the full height of the slab),
+    93% of it moving outward, a median 1.1 voxel over the 5 moves; fitted
+    $t$ 0.06 mm and $\sigma$ 0.24 mm there (0.13 and 0.13 elsewhere). The
+    image shows almost no cortical shell there (trabeculae reach the soft
+    tissue), and the surface has moved 0.3–0.5 mm out, into soft tissue.
+  - **Not the spectral likelihood:** synthetic profiles without a cortex
+    (the TR_1 texture and noise) give the same periosteal edge with either
+    model (step +0.09, spectral +0.11 mm, IQR 0.5 mm), and with a 0.2 mm
+    cortex both are unbiased (IQR 0.07–0.08 mm). Without a cortex the
+    profile barely fixes the edge, and the penalties anchored to the
+    current surface carry it (open issue 2, loop gain): the next
+    convergence item.
+- **Clinical knee, first rerun:** one bone's soft-tissue segments (a few
+  samples each at 0.65 mm) had too few lag-2 products for the half-count
+  window, and the noise fell back to white noise of the trabecular
+  variance. **Decided:** the window always holds lags 0–2 when there are
+  lag-2 products (as before), and extends past them by the half-count rule.
+  HR-pQCT and the phantoms are unchanged (their windows were longer).
+- **The example with the final code** (15 moves; texture per scan / per
+  node): cortex Dice 0.553 / 0.520, Ct.Th 0.38 / 0.34 mm, trabecular Dice
+  0.977 / 0.976, 18 / 24 min; step model 0.360, 2.21 mm, 15 min. None
+  converges. The spectral masks change by under 0.01 voxel a move by the
+  end (step 0.04); per node the full fits move the surface 0.002 mm RMS
+  (tolerance 0.006), and only the largest regional RMS (0.012–0.015 mm,
+  tolerance 0.012) keeps it from converging: the no-cortex patch.
+- **Clinical knee with the final code:** spectral converges on all eight
+  bones (4–14 moves, 19 min in all; regularised 10, volumetric 12) and
+  leaves 0.3–4.6 cm³ of bone outside (regularised 0.4–4.8, volumetric
+  0.2–3.5). The texture is off on seven bones; the left tibia, which the
+  old real-pole drift broke (11.6 cm³ outside), converges with 4.6 cm³. On
+  the right tibia a weak, slow resonance passes (period 5.4 mm, regularity
+  0.97, SD 44 against a noise of 35): the plateau's misfit, let through by
+  the identifiability rule because its lobes cancel. Harmless there (5
+  moves, 2.4 cm³ outside against 3.3 for the step model), but a rule on the
+  period relative to the trabecular segment, or the amplitude relative to
+  the noise, would keep it out. Not acted on (one bone, no harm; to decide
+  with the user).
+- **Benchmarks with the final code:** spectral per scan 12.0 s against
+  5.5 s for the regularised step fit at 134 112 nodes (same memory); per
+  node 33 s (22 s before), 21 s of it in the estimate: every node pools a
+  window of up to 33 lags over its 500 neighbours. A cheaper pooling (through the smoothing
+  operator, or fewer stored lags) is a to-do.
+- **Phantoms with the final code:** spectral thickness RMSE 14 µm (radius,
+  18 before) and 31 µm (tibia, 27 before), texture periods 1.01 and
+  0.82 mm, both converged; femur unchanged (texture off).
+- **Explainer (`spectral_illustrations.py`), with the new estimate per
+  site:** the filter equals the dense likelihood; the standardised
+  innovations' lag-one autocorrelation is 0.31 (0.47 before); plateau
+  thickness medians step 0.86, spectral 0.92 mm against 0.97 provided; wall
+  0.32 and 0.28 against 0.42; 2 of 200 spectral fits per site run away
+  (5 of 400 before). The plateau's trabecular autocovariance keeps a slow
+  tail (about 10–15% of its variance at 0.5–1.8 mm) that one AR(2) with
+  real poles 0.78 and 0.61 does not follow: a texture of a resonance plus
+  a slow component would (next model item).
+
+## The spectral profile model (2026-12-04, branch `nathan/spectral-method`)
+
+- **Decided** (with the user):
+  - a profile-model option of the global 1D methods
+    (`profile_model="spectral"`; regularised and multigrid), with the
+    smoothing and curvature penalties unchanged;
+  - texture per scan by default, per node by option;
+  - the near-surface residual weights dropped in spectral mode.
+- **Built:** the Kalman-filter likelihood (state: AR(2) texture, AR(1)
+  noise), its exact gradient and a generalised Gauss–Newton block;
+  estimation from the start's residuals.
+  - Tests: the filter equals the dense Gaussian likelihood (to $10^{-8}$,
+    with gaps), reduces exactly to least squares without texture and with
+    white noise, has the finite-difference gradient, and the estimation
+    recovers synthetic noise and texture.
+- **Found, scaling.** With the data term scaled by $\sigma_n^2$ the curvature
+  penalty over-smoothed on a phantom (thickness RMSE 30 µm against under
+  20 µm): with correlated noise (from the sampling's interpolation), a
+  generalised least-squares term carries less information on slow
+  variations, by $(1-\varphi)/(1+\varphi)$ for a constant offset.
+  **Decided:** scale by the long-run variance
+  $\sigma_n^2(1+\varphi)/(1-\varphi)$; with white noise this is unchanged
+  (exactly least squares), and the penalties keep their weights.
+- **Found, estimation.** Removing each segment's mean (needed: the start's
+  densities are approximate) biased the noise variance 12% low on synthetic
+  profiles. **Decided:** correct by the variance of the mean, $S/L$ (long-run
+  variance over the segment's length), iterated from the estimate.
+- **Found, phantoms with trabeculae.** On the distal radius and tibia site
+  phantoms the first version thinned the cortex badly (tibia: thickness bias
+  −1.06 mm, cortex Dice 0.31, against 0.97 for the step model). Two causes:
+  - **The residuals the texture was estimated from.** It came from the
+    method's start, one global thickness for all nodes. Where the cortex is
+    thicker, whole cortices fell into the "trabecular" segment, and the
+    texture estimated was that misfit (SD 420 against a noise of 20, a 16 mm
+    period).
+    **Decided:** fit the step model first, and estimate from its residuals.
+    The spectral fit then starts from the step solution.
+  - **A cortex without texture.** Even with a sound texture (period
+    0.85 mm, SD 180) the fit thinned a porous cortex: its pores cost much as
+    cortex but nothing once inside the textured zone. Real cortices are
+    porous too.
+    **Decided:** the cortex gets the texture at a relative amplitude
+    $\kappa \in [0, 1]$, estimated from the step fit's cortical residuals
+    (inner cortex, clear of the blurred edges). The endosteal edge is where
+    the amplitude rises from $\kappa$ to 1.
+  - **Result:** distal tibia phantom (one fit on the true mask), thickness
+    RMSE 27 µm against the step model's 119 µm, texture per scan or per node
+    alike.
+- **Found, refinement.** The spectral refinement of the distal tibia
+  phantom never declared convergence (50 moves, 22 min), although the
+  surface had stopped moving (RMS move 0.0014 mm from the 6th move on,
+  tolerance 0.006) and the estimates were stable from fit to fit.
+  - The cause was the step-model pre-fit, warm-started from the previous
+    spectral solution: it crawled towards its own optimum, ran out of its 100
+    iterations, and its exhausted budget flagged every full fit as
+    unconverged.
+  - **Decided:** with a warm start (refinement), the noise and texture are
+    estimated from the warm start's residuals (already a fit per node), with
+    no step pre-fit. The pre-fit, when there is one, does not count in the
+    fit's solver status (only its time).
+  - **Result:** converged in 6 moves and 66 s; thickness RMSE 27 µm.
+- **Found, clinical knee CT.** The first full run of the knee example fitted
+  a "texture" on five of the eight bones with real poles (no period,
+  largest pole 0.97–0.99, SD 190–570 HU) and $\kappa = 1$ on both tibiae.
+  Trabeculae are not resolved at clinical resolution, so this was a slow
+  drift of the plateau's misfit, not an oscillation. With it the left tibia
+  did not converge (19 moves) and left 11.6 cm³ of bone outside, against
+  4.8 cm³ for the step model. The texture also halved thicknesses
+  (tibia median 0.59 mm against 1.01 mm).
+  - **Decided:** a texture must be a resonance (complex poles,
+    $a_1^2 + 4a_2 < 0$), or it is off. That is the model's definition of a
+    texture, and does not depend on the scan. The phantoms' and TR_1's
+    textures (periods 0.9–1 mm) are unchanged.
+- **Found, HR-pQCT (TR_1).** The texture is off on every move of the
+  periarticular refinement: the soft tissue's AR(1) noise saturates at
+  $\varphi = 0.95$ (SD 118), and the trabecular autocovariance less that
+  noise's is not a stationary AR(2). The spectral fit there is the step
+  model with correlated noise. The extension note's spectra show why: the
+  reconstruction's noise falls by about 2.5 decades from 1 to 8 cycles/mm,
+  a shape an AR(1) cannot follow. It takes the low frequencies, where the
+  texture's power is, as noise. The soft-tissue segment near a joint also
+  holds cartilage and the other bone.
+  - With the texture per node, the first run collapsed: bone Dice 0.63,
+    Ct.Th 4.8 mm. Pooled over a few neighbours, the plateau's misfit gave
+    "textures" on 4–26% of nodes with periods of 2–6.5 mm and SDs of
+    500–11 600 HU (at $\rho_c = 754$). They explained the bone away, and the
+    noise estimate grew from move to move (SD 113 → 187).
+    **Decided:** two bounds that hold for any trabecular bone. The texture's
+    variance is at most $(\rho_c - \rho_s)^2/4$ (Bhatia–Davis, for a mixture
+    of marrow and bone), and a mean trabecular segment holds at least two of
+    its periods (otherwise it cannot be told from a drift).
+  - **Dropped the two-periods rule** (with the user, same day): the rerun
+    switched off the phantoms' genuine texture (0.95 mm period, trabecular
+    segments of about 1.2 mm with profiles 2.5 mm inside), spectral RMSE
+    18/27 → 32/48 µm (radius/tibia). The per-node fakes' SDs already exceed
+    the Bhatia–Davis bound (about 377 at $\rho_c = 754$), and a pooled
+    estimate does not need whole periods per segment.
+  - **Next:** a noise model that can follow a reconstruction kernel (an AR(2)
+    or ARMA noise, or the kernel's shape measured per scan); then check that
+    the texture's resonance is found on HR-pQCT. This is accuracy work, after
+    the numerics.
+- **Found, writing the explanation (`docs/spectral.md`,
+  `examples/spectral_illustrations.py`, 200 TR_1 profiles each on the medial
+  plateau and the anterior wall, step-fitted per profile).** First tried on a
+  synthetic section: Yule–Walker on lags 0–2 gave a near-undamped resonance
+  ($r$ 0.993–0.996). The user asked for real data, which showed more:
+  - **The trabecular texture along the normals is not a resonance on TR_1.**
+    Its autocorrelation decays without a negative lobe and its spectrum has
+    no peak: 3–5 times the noise's power at the lowest frequencies, about
+    the noise's by 4 cycles/mm. Fitted over 1.2 mm of lags (an AR(1) noise
+    and an AR(2) texture, each with an offset for the mean removal): wall
+    period 1.19 mm, $r$ 0.69; plateau a 4.5 mm "period", $r$ 0.66. The
+    extension note's 0.79 mm resonance came from lags 0–2.
+  - **The noise is kernel-shaped**: its correlation is higher at one voxel
+    than an exponential's and then falls faster, and its spectrum falls 2+
+    decades from 1 to 8 cycles/mm. The
+    library's AR(1) from lags 0–1 gives $\varphi$ 0.79–0.88 (fitted over
+    1.2 mm: 0.59–0.67), the excess subtracted from the trabecular lags leaves
+    poles at $|z|$ 1.10–1.13, and the texture is off (rule 1). So on TR_1 the
+    library's gain (cortex Dice 0.36 → 0.63) is the correlated noise alone.
+  - **The resonance rule (complex poles) is the wrong criterion**: a correct
+    HR-pQCT texture is barely a resonance either. What separates the
+    clinical CT's drift is correlation length and amplitude relative to the
+    cortex.
+  - Per profile, unregularised, the spectral and step thicknesses are close
+    (plateau medians 0.94 and 0.86 mm against 0.97 provided; wall 0.28 and
+    0.32 against 0.42), and 5 of 400 spectral fits run away past 2.5 mm.
+    Single profiles cannot tell dense subchondral bone from the plate.
+  - **Next** (accuracy work, in order): a kernel-shaped noise model (AR(2) or
+    ARMA, or the measured kernel); the texture estimated over about one
+    period of lags; the acceptance rule by correlation length and amplitude,
+    re-checked on the clinical knee; then the HR-pQCT examples again.
+- **Benchmark cylinders** (134 112 nodes, white noise and no trabecular
+  texture; before the two changes above): 11.8 s and 789 MB against 5.3 s and 789 MB for the regularised
+  fit with 500 neighbours; thickness RMSE 8.4 µm against 14.3 µm (on this
+  phantom, from modelling the sampling-correlated noise). Per-node texture:
+  24.8 s, 8.9 µm.
 
 ## Where things stand (2026-11-27, before merging)
 
@@ -298,7 +859,7 @@ records the peak after loading and after the fit).
   its gradient shrinking by exactly $1 - 1/c$ = 0.36 per iteration.
 - **Decided.** A line search along accepted steps with $\rho > 1$: the minimum
   of the parabola through the cost at $x$, its slope $g^\top s$ and the cost at
-  the trial, at $\alpha^* = -g^\top s / \kappa$, $\kappa = 2\,(L(x') - L(x) - g^\top s)$ (from 1.25 to 10
+  the trial, at $\alpha^* = -g^\top s / \kappa$, $\kappa = 2(L(x') - L(x) - g^\top s)$ (from 1.25 to 10
   times the step), taken if it lowers the cost further. It costs one more
   evaluation only when $\rho > 1$, and is dimensionless and free of the
   problem's size. On the phantom's global stage: 12 → 9 iterations, the

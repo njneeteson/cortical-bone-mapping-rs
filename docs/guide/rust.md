@@ -10,17 +10,18 @@ Images are `ndarray` 3D arrays of any of the supported voxel types (`u8`
 to `f64`), read in place. Options are plain structs with defaults:
 
 ```rust
-use cortical_bone_mapping::{run, refine_segmentation, Method, Options, RefineOptions, Site, VolumetricOptions};
+use cortical_bone_mapping::{run, refine_segmentation, Method, Options, Preset, RefineOptions, VolumetricOptions};
 
-// Table 1 of Neeteson & Boyd (2025) for the radius and tibia at 60.7 µm
-let opts = Options::preset(Site::RadiusTibia, 0.0607);
+// the HR-pQCT radius and tibia preset at 60.7 µm (Options::table1 gives
+// Table 1 of Neeteson & Boyd 2025 as published)
+let opts = Options::preset(Preset::RadiusTibia, 0.0607);
 let res = run(image.view(), mask.view(), None::<ndarray::ArrayView3<u8>>, &opts)?;
 let thickness: Vec<f64> = res.thickness();
 
 // refinement with the volumetric model
 let opts = Options { method: Method::Volumetric(VolumetricOptions::default()), ..opts };
 let rr = refine_segmentation(image.view(), start.view(), None::<ndarray::ArrayView3<u8>>, &opts,
-                             &RefineOptions::default())?;
+                             &RefineOptions::preset(Preset::RadiusTibia))?;
 let cortex = &rr.cortical_mask;
 ```
 

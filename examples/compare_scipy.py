@@ -5,7 +5,9 @@ methods, on the same sampled profiles.
 * regularized: the global regularised problem of Neeteson & Boyd solved with
   ``scipy.optimize.minimize(method="L-BFGS-B")`` and an analytic gradient,
   with the sparse ``omega`` matrix from ``scipy.spatial.cKDTree``, i.e. the
-  formulation of the paper's reference implementation.
+  formulation of the paper's reference implementation, with the penalties
+  weighted by the cortex's squared contrast against soft tissue as in the
+  crate.
 
 Reports wall time, peak Python-heap memory (tracemalloc, which includes NumPy
 buffers) for SciPy and the crate's own peak (from the Rust benchmark,
@@ -86,7 +88,10 @@ def scipy_regularized(points, profiles, x, w, gp, lam, sigma_reg, k):
     W = sparse.eye(n, format="csr") - sparse.csr_matrix((g.ravel(), (rows, idx.ravel())), shape=(n, n))
     WtW = (W.T @ W).tocsr()
     t0, s0 = gp[1], gp[2]
-    coef = np.array([lam * RHO_C**2 / (n * t0**2)] * 2 + [lam * RHO_C**2 / (n * s0**2)])
+    # weighted by the cortex's squared contrast against soft tissue, as the
+    # crate does (the paper's rho_c^2 depends on where the units put zero)
+    contrast2 = (RHO_C - gp[3]) ** 2
+    coef = np.array([lam * contrast2 / (n * t0**2)] * 2 + [lam * contrast2 / (n * s0**2)])
     ww = (w / (n * M))[None, :]
     y = profiles.astype(np.float64)
     # scale variables to O(1) for L-BFGS-B

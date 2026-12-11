@@ -81,6 +81,7 @@ fn other_length_units_change_nothing() {
                 cutoff,
                 init_from_local,
                 curvature,
+                absolute,
             } => Method::Regularized {
                 lambda,
                 sigma: sigma * k,
@@ -88,6 +89,7 @@ fn other_length_units_change_nothing() {
                 cutoff,
                 init_from_local,
                 curvature,
+                absolute,
             },
             Method::Volumetric(v) => Method::Volumetric(VolumetricOptions {
                 sigma: v.sigma * k,

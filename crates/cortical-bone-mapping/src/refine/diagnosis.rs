@@ -62,8 +62,14 @@ const REASONS: [&str; 6] = [
 /// residual).
 fn failed_tests(result: &CbmResult, k: usize, options: &Options, med: f64) -> [bool; 6] {
     let (lo, hi) = (options.model.lower, options.model.upper);
-    // the band's reach at the node (volumetric model), else the sampling range
-    let (x0, x1) = match result.volumetric.as_ref().and_then(|v| v.reach.get(k)) {
+    // how far the node's data reach: the band (volumetric model), the
+    // profile's used samples (1D methods), else the sampling range
+    let reach = result
+        .volumetric
+        .as_ref()
+        .and_then(|v| v.reach.get(k))
+        .or_else(|| result.reach.as_ref().and_then(|r| r.get(k)));
+    let (x0, x1) = match reach {
         Some(&[o, i]) => (-o, i),
         None => (-options.sampling.outside, options.sampling.inside),
     };
@@ -92,7 +98,7 @@ pub(super) fn stall_diagnosis(
     held: &[bool],
     options: &Options,
     rms: f64,
-    tol: f64,
+    still_moving: usize,
     window: usize,
 ) -> String {
     let med = median(&result.residual);
@@ -124,7 +130,8 @@ pub(super) fn stall_diagnosis(
         parts.join(", ")
     };
     format!(
-        "stalled: no progress in {window} fits (displacement RMS {rms:.3}, tolerance {tol:.3}); \
+        "stalled: no progress in {window} fits ({still_moving} vertices still moving one way, displacement \
+         RMS {rms:.3}); \
          {bad} of {n} moving fitted profiles ({:.1}%) do not locate an edge: {reasons}{}",
         pc(bad),
         sampling_advice(why[0], why[1], options)

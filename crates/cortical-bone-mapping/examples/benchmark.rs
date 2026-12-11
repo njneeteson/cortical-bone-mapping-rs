@@ -66,7 +66,7 @@ fn main() {
         } else {
             all_methods()
         };
-        for (name, method) in methods {
+        for (name, method, profile) in methods {
             let o = Options {
                 geometry: ph.geometry(),
                 sampling: SamplingOptions {
@@ -76,6 +76,10 @@ fn main() {
                     ..Default::default()
                 },
                 method,
+                model: ModelOptions {
+                    profile,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             let base = CURRENT.load(Ordering::Relaxed);
@@ -120,9 +124,13 @@ fn main() {
     }
 }
 
-/// Every method, with the settings of the benchmarks page of the documentation.
-fn all_methods() -> Vec<(&'static str, Method)> {
-    vec![
+/// Every method, with the settings of the benchmarks page of the
+/// documentation, and its profile model (the step, or the spectral model's
+/// likelihood).
+fn all_methods() -> Vec<(&'static str, Method, ProfileModel)> {
+    let step = ProfileModel::Step;
+    let spectral = |texture| ProfileModel::Spectral { texture, pores: false };
+    let methods: Vec<(&'static str, Method)> = vec![
         ("local", Method::Local),
         ("multigrid", Method::multigrid()),
         (
@@ -130,10 +138,11 @@ fn all_methods() -> Vec<(&'static str, Method)> {
             Method::Regularized {
                 lambda: 1.0,
                 sigma: 1.9424,
-                neighbours: 64,
+                neighbours: Some(64),
                 cutoff: 3.0,
                 init_from_local: false,
                 curvature: None,
+                absolute: 0.0,
             },
         ),
         ("regularized k=500", Method::regularized()),
@@ -142,10 +151,11 @@ fn all_methods() -> Vec<(&'static str, Method)> {
             Method::Regularized {
                 lambda: 1.0,
                 sigma: 1.9424,
-                neighbours: 64,
+                neighbours: Some(64),
                 cutoff: 3.0,
                 init_from_local: false,
                 curvature: Some(CurvatureOptions::default()),
+                absolute: 0.0,
             },
         ),
         // a shaft: every normal is in-plane, so the axial blur is tied
@@ -156,21 +166,25 @@ fn all_methods() -> Vec<(&'static str, Method)> {
                 ..Default::default()
             }),
         ),
-    ]
+    ];
+    let mut out: Vec<_> = methods.into_iter().map(|(n, m)| (n, m, step)).collect();
+    out.push(("spectral k=500", Method::regularized(), spectral(TextureScope::Scan)));
+    out.push(("spectral per node", Method::regularized(), spectral(TextureScope::Node)));
+    out
 }
 
 /// The volumetric model and variants without its costliest parts.
-fn volumetric_ablations() -> Vec<(&'static str, Method)> {
+fn volumetric_ablations() -> Vec<(&'static str, Method, ProfileModel)> {
     let tied = VolumetricOptions {
         sigma_z: AxialBlur::Tied,
         ..Default::default()
     };
-    vec![
+    let ablations: Vec<(&'static str, Method)> = vec![
         ("volumetric", Method::Volumetric(tied.clone())),
         (
             "volumetric k=64",
             Method::Volumetric(VolumetricOptions {
-                neighbours: 64,
+                neighbours: Some(64),
                 ..tied.clone()
             }),
         ),
@@ -191,5 +205,6 @@ fn volumetric_ablations() -> Vec<(&'static str, Method)> {
                 ..tied
             }),
         ),
-    ]
+    ];
+    ablations.into_iter().map(|(n, m)| (n, m, ProfileModel::Step)).collect()
 }

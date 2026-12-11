@@ -269,6 +269,17 @@ impl Mesh {
         })
     }
 
+    /// Total area of the faces.
+    pub fn area(&self) -> f64 {
+        self.faces
+            .par_iter()
+            .map(|f| {
+                let [a, b, c] = f.map(|v| self.vertices[v as usize]);
+                0.5 * norm(cross(sub(b, a), sub(c, a)))
+            })
+            .sum()
+    }
+
     /// Mean edge length.
     pub fn mean_edge_length(&self) -> f64 {
         if self.faces.is_empty() {

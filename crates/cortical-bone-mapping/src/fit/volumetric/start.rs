@@ -81,7 +81,7 @@ pub(crate) fn profile_start<T: Voxel>(
     let weights = residual_weights(&x, o.model.residual_boost);
     let mut out = ProfileStart::default();
     if estimate {
-        out.rho_c = Some(density::cortical_density(&mut profiles, &x, &weights, None, o)?.0);
+        out.rho_c = Some(density::cortical_density(&mut profiles, None, &x, &weights, None, o)?.0);
     }
     if start {
         let rho_c = out.rho_c.or(rho_c).unwrap_or(o.model.rho_c);
@@ -92,6 +92,7 @@ pub(crate) fn profile_start<T: Voxel>(
             rho_c,
             options: o,
             solver: global_settings(o),
+            spectral: None,
         };
         let global = density::fit_one_model(&data, o.model.init, None);
         let fits = local::fit_all(&profiles, &x, &weights, rho_c, &[global], &local_settings(o, true));

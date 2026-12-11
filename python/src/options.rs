@@ -92,6 +92,25 @@ fn parse_model(d: &Bound<'_, PyDict>) -> PyResult<cbm::ModelOptions> {
         sigma: parse_sigma(d)?,
         global: req(d, "global")?,
         density_smoothing: req(d, "density_smoothing")?,
+        profile: parse_profile(d)?,
+    })
+}
+
+/// The global methods' data term: the step model, or the spectral model
+/// with its texture per scan or per node.
+fn parse_profile(d: &Bound<'_, PyDict>) -> PyResult<cbm::ProfileModel> {
+    let texture = match req::<String>(d, "spectral_texture")?.as_str() {
+        "scan" => cbm::TextureScope::Scan,
+        "node" => cbm::TextureScope::Node,
+        other => return Err(PyValueError::new_err(format!("unknown spectral_texture {other:?}"))),
+    };
+    Ok(match req::<String>(d, "profile_model")?.as_str() {
+        "step" => cbm::ProfileModel::Step,
+        "spectral" => cbm::ProfileModel::Spectral {
+            texture,
+            pores: req(d, "spectral_pores")?,
+        },
+        other => return Err(PyValueError::new_err(format!("unknown profile_model {other:?}"))),
     })
 }
 
@@ -139,10 +158,11 @@ fn parse_method(d: &Bound<'_, PyDict>) -> PyResult<cbm::Method> {
         "regularized" => cbm::Method::Regularized {
             lambda: req(d, "reg_lambda")?,
             sigma: req(d, "reg_sigma")?,
-            neighbours: req(d, "reg_neighbours")?,
+            neighbours: opt(d, "reg_neighbours")?,
             cutoff: req(d, "reg_cutoff")?,
             init_from_local: req(d, "init_from_local")?,
             curvature: parse_curvature(d, "curvature", "curvature_weight")?,
+            absolute: req(d, "reg_absolute")?,
         },
         "volumetric" => cbm::Method::Volumetric(parse_volumetric(d)?),
         o => return Err(unknown("method", o)),
@@ -163,7 +183,7 @@ fn parse_volumetric(d: &Bound<'_, PyDict>) -> PyResult<cbm::VolumetricOptions> {
         sigma_z,
         lambda: req(d, "vol_lambda")?,
         sigma: req(d, "reg_sigma")?,
-        neighbours: req(d, "reg_neighbours")?,
+        neighbours: opt(d, "reg_neighbours")?,
         cutoff: req(d, "reg_cutoff")?,
         global_densities: req(d, "vol_global_densities")?,
         edge_lambda: req(d, "vol_edge_lambda")?,
@@ -242,7 +262,6 @@ pub(crate) fn parse_refine(refine: &Bound<'_, PyDict>) -> PyResult<cbm::RefineOp
         edge_ratio: req(refine, "edge_ratio")?,
         stall_iterations: req(refine, "stall_iterations")?,
         region_radius: opt(refine, "region_radius")?,
-        region_tolerance: opt(refine, "region_tolerance")?,
         freeze: if req::<bool>(refine, "freeze")? {
             Some(cbm::FreezeOptions {
                 patience: req(refine, "freeze_patience")?,
@@ -257,6 +276,8 @@ pub(crate) fn parse_refine(refine: &Bound<'_, PyDict>) -> PyResult<cbm::RefineOp
         },
         scanner_passes: req(refine, "scanner_passes")?,
         scanner_relaxation: req(refine, "scanner_relaxation")?,
+        extrapolate: req(refine, "extrapolate")?,
         scanner_tolerance: req(refine, "scanner_tolerance")?,
+        cut_faces: req(refine, "cut_faces")?,
     })
 }

@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! L = 1/(2NM) Σ_ij γj (f̂ij − fij)²                         data
-//!   + ½ Σ_c κ_c Σ_i ((ω v_c)_i)²                           smoothing
+//!   + ½ Σ_c κ_c Σ_i ((ω v_c)_i + b_c,i)²                   smoothing
 //!   + ½ Σ_surfaces Σ_i ‖r_curv,i‖²                         curvature (extension)
 //! ```
 //!
@@ -41,6 +41,7 @@
 
 use crate::fit::local::Status;
 use crate::fit::profiles::Profiles;
+use crate::fit::spectral::SpectralModel;
 use crate::model::{Params, NPARAM};
 use crate::operators::{CurvatureOperator, CurvatureState, SmoothingOperator, SparseRows};
 
@@ -65,10 +66,13 @@ pub enum Role {
     Field,
 }
 
-/// Quadratic smoothing penalty `½ κ_c ‖ω v_c‖²` per field channel.
+/// Quadratic smoothing penalty `½ κ_c ‖ω v_c + b_c‖²` per field channel.
 pub struct Smoothing<'a> {
     pub op: &'a SmoothingOperator,
     pub coef: Params,
+    /// Fixed offsets `b_c` per parameter (`None` = 0): the absolute smoothing
+    /// of `m` ([`crate::fit::regularized`]), one value per node.
+    pub offsets: [Option<&'a [f64]>; NPARAM],
 }
 
 /// A global least-squares problem; see the module documentation.
@@ -89,6 +93,10 @@ pub struct Problem<'a> {
     pub frozen: Option<&'a [bool]>,
     pub smoothing: Option<Smoothing<'a>>,
     pub curvature: Option<&'a CurvatureOperator>,
+    /// The spectral texture model's data term instead of least squares
+    /// ([`crate::fit::spectral`]); the weights then only mark the samples
+    /// with data.
+    pub spectral: Option<&'a SpectralModel>,
     pub lower: Params,
     pub upper: Params,
 }

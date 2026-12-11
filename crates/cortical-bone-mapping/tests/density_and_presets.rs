@@ -1,5 +1,5 @@
 //! Cortical density choices (fixed, estimated, per-node profile maximum) and
-//! the Table 1 presets.
+//! the Table 1 parameters and the presets.
 
 mod common;
 
@@ -62,8 +62,8 @@ fn per_node_profile_maximum_scales_densities_back() {
 }
 
 #[test]
-fn table1_presets() {
-    let o = Options::preset(Site::RadiusTibia, 0.0607);
+fn table1_parameters() {
+    let o = Options::table1(Site::RadiusTibia, 0.0607);
     assert_eq!(o.sampling.normal_constraint, NormalConstraint::InPlane(0));
     assert_eq!(
         (o.sampling.outside, o.sampling.inside, o.sampling.smoothing),
@@ -77,15 +77,15 @@ fn table1_presets() {
             neighbours,
             ..
         } => {
-            assert_eq!((lambda, neighbours), (1.0, 500));
+            assert_eq!((lambda, neighbours), (1.0, Some(500)));
             assert!((sigma - 32.0 * 0.0607).abs() < 1e-3);
         }
         _ => panic!("regularized expected"),
     }
-    let k = Options::preset(Site::Knee, 0.0607);
+    let k = Options::table1(Site::Knee, 0.0607);
     assert_eq!(k.sampling.normal_constraint, NormalConstraint::AlongAxis(0));
     assert_eq!(k.surface.taubin_passband, 0.01);
-    assert!(matches!(k.method, Method::Regularized { neighbours: 1000, .. }));
+    assert!(matches!(k.method, Method::Regularized { neighbours: Some(1000), absolute, .. } if absolute == 0.0));
     match Method::multigrid_for(Site::Knee, 0.0607) {
         Method::Multigrid {
             spacings, neighbours, ..
@@ -100,6 +100,31 @@ fn table1_presets() {
         Method::Multigrid { spacings, .. } => assert_eq!(spacings.len(), 4),
         _ => unreachable!(),
     }
+}
+
+#[test]
+fn site_presets() {
+    for p in [Preset::RadiusTibia, Preset::Knee, Preset::CtKnee] {
+        let o = Options::preset(p, 0.0607);
+        o.validate().unwrap();
+        let hrpqct = p != Preset::CtKnee;
+        assert!(matches!(o.method, Method::Regularized { absolute, .. } if absolute == if hrpqct { 0.3 } else { 0.0 }));
+        assert_eq!(RefineOptions::preset(p).freeze.is_none(), hrpqct);
+    }
+    let r = Options::preset(Preset::RadiusTibia, 0.0607);
+    assert_eq!(
+        (r.sampling.inside, r.surface.grid_step, r.solver.max_iterations),
+        (5.0, 4, 300)
+    );
+    assert_eq!(r.sampling.normal_constraint, NormalConstraint::InPlane(0));
+    assert!(matches!(r.method, Method::Regularized { neighbours: None, .. }));
+    let k = Options::preset(Preset::Knee, 0.0607);
+    assert_eq!(k.sampling.normal_constraint, NormalConstraint::None);
+    assert_eq!(k.model.rho_c_mode, RhoCMode::Estimate);
+    let c = Options::preset(Preset::CtKnee, 0.5);
+    assert_eq!(c.model.global, [false; 5]);
+    assert_eq!(c.sampling.resolution, Some(0.25));
+    assert!(RefineOptions::default().freeze.is_some());
 }
 
 #[test]

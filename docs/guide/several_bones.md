@@ -58,8 +58,7 @@ each voxel goes to the nearer bone.
 ## 4. Refine every bone
 
 ```python
-refine = cbm.RefineOptions(refine_iterations=150)
-results = cbm.refine_bones(image, starts, spacing, options=options, refine=refine, names=names)
+results = cbm.refine_bones(image, starts, spacing, options=options, names=names)
 for label, rr in results.items():
     print(names.get(label, label), rr.converged, np.median(rr.result.thickness))
 ```
@@ -80,8 +79,9 @@ from the smallest to the largest:
 - `per_bone={label: {...}}` overrides options for one bone.
 
 Masks come back at the full image's shape. On the CT of both knees, all
-eight bones converge in 4–11 moves with the regularised fit and 4–10 with
-the volumetric model; with the local fit or multigrid most do not converge
+eight bones converge in 9–19 moves with the regularised fit, 9–20 with the
+spectral model and 9–21 with the volumetric model; with the local fit none
+converges, and with multigrid only the patellae and fibulae
 ([examples](../examples.md#clinical-knee-ct)).
 
 {func}`~cortical_bone_mapping_rs.map_bones` is the same without refinement:

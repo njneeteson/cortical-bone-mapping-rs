@@ -40,10 +40,11 @@ fn main() {
             Method::Regularized {
                 lambda: 1.0,
                 sigma: 1.9424,
-                neighbours: 100,
+                neighbours: Some(100),
                 cutoff: 3.0,
                 init_from_local: false,
                 curvature: Some(CurvatureOptions::default()),
+                absolute: 0.0,
             },
             SigmaMode::Free,
         ),

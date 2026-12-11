@@ -19,6 +19,13 @@
 //!    [`RefineOptions::scanner_passes`](super::RefineOptions::scanner_passes)
 //!    passes.
 //!
+//! The spectral profile model's noise and texture are held the same way:
+//! estimated by the first fit, held through the pass (the partial fits
+//! between full ones cover the nodes still moving, a biased few whose
+//! estimate drifts: on TR_1 the texture's period went 1.45 → 2.9 mm, and
+//! the surface they moved toward was not the full fit's), and re-estimated
+//! by the re-fit between passes.
+//!
 //! Parameters the options fix (a given PSF or `ρc`) re-fit to themselves, so
 //! refinement then stops after one pass. The densities of soft tissue and
 //! trabecular bone, when global, are held only with regional convergence,
@@ -32,6 +39,7 @@
 
 use ndarray::ArrayView3;
 
+use crate::fit::spectral::SpectralModel;
 use crate::fit::FitConstraints;
 use crate::model::{RHO_B, RHO_S, SIGMA};
 use crate::options::{Method, Options, RhoCMode};
@@ -104,6 +112,8 @@ pub(super) struct Shared {
     /// Global densities, held with regional convergence.
     densities: Option<[f64; 2]>,
     density_start: [f64; 2],
+    /// The spectral model held in the current pass (spectral profile model).
+    spectral: Option<SpectralModel>,
 }
 
 impl Shared {
@@ -123,6 +133,7 @@ impl Shared {
             },
             densities: held_densities.then(|| first.mean_densities()),
             density_start: first.mean_densities(),
+            spectral: first.info.spectral_model.clone(),
         };
         log::debug!(
             "scanner parameters held from the first fit: {:?}; densities held {:?}",
@@ -143,7 +154,7 @@ impl Shared {
     /// (verifying, whole surface) or partial, with nodes `held` fixed and
     /// inner solves stopped at `edge_tol`.
     pub fn constraints<'a>(
-        &self,
+        &'a self,
         exclude: Option<ArrayView3<'a, bool>>,
         full: bool,
         held: Option<&'a [bool]>,
@@ -162,6 +173,7 @@ impl Shared {
             psf: s.psf,
             psf_start: s.psf,
             skip_reliability: true,
+            spectral: self.spectral.as_ref(),
         }
     }
 
@@ -185,6 +197,9 @@ impl Shared {
         let estimated = self.scanner.of(fit);
         let change = self.scanner.change(&estimated);
         self.scanner = self.scanner.relaxed(&estimated, beta);
+        if let Some(m) = &fit.info.spectral_model {
+            self.spectral = Some(m.clone());
+        }
         change
     }
 }
